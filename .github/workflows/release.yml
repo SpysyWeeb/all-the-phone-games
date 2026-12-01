@@ -62,5 +62,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "ATPG-$VERSION.apk" \
-            --title "ATPG $VERSION" --generate-notes
+          # The release may already exist if the tag was created by drafting a
+          # release on GitHub; in that case just attach the APK to it.
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --title "ATPG $VERSION" --generate-notes
+          fi
+          gh release upload "$GITHUB_REF_NAME" "ATPG-$VERSION.apk" --clobber
