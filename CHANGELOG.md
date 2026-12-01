@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The app has its own icon, and a dark launch screen in place of the default one.
+
 ## 0.3.1
 
 - Lane Dodger can be played with your thumb held down: a short slide changes one lane and a longer slide changes two, in either direction, without lifting. Tapping a side still works.
