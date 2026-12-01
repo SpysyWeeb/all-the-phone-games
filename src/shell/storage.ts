@@ -1,0 +1,44 @@
+// Everything is kept on the device in localStorage. Reads and writes are
+// guarded so the app still runs if storage is unavailable.
+
+const PREFIX = "atpg:";
+
+function read<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(PREFIX + key);
+    return raw === null ? fallback : (JSON.parse(raw) as T);
+  } catch {
+    return fallback;
+  }
+}
+
+function write(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(PREFIX + key, JSON.stringify(value));
+  } catch {
+    // Storage full or blocked: the value just isn't remembered.
+  }
+}
+
+export function getBest(gameId: string): number {
+  return read(`best:${gameId}`, 0);
+}
+
+/** Saves the score if it beats the stored best. Returns true on a new best. */
+export function submitScore(gameId: string, score: number): boolean {
+  if (score <= getBest(gameId)) return false;
+  write(`best:${gameId}`, score);
+  return true;
+}
+
+export interface Settings {
+  vibration: boolean;
+}
+
+export function getSettings(): Settings {
+  return { vibration: true, ...read<Partial<Settings>>("settings", {}) };
+}
+
+export function saveSettings(settings: Settings): void {
+  write("settings", settings);
+}
