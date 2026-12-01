@@ -4,6 +4,11 @@
 
 - The app has its own icon, and a dark launch screen in place of the default one.
 - The menu shows the games as a grid of pictures of each game in play, with its name along the bottom. A button switches between the grid and the list, and the app remembers which you chose.
+- Stack Tower: tapping before the next block reaches the tower no longer ends the run, so an early tap or a double tap is safe.
+- Stack Tower: two perfect drops in a row now make the block grow back a little, and each further perfect in the streak grows it again, up to its starting width. Scores still count blocks, so your saved best still stands; it may now be easier to beat.
+- Stack Tower: perfect drops show "Perfect" (and "Perfect ×3" for a streak), and when you miss you see the block fall before the game-over screen, which now shows your perfect drops and best streak, or a tip on how to grow the block.
+- Stack Tower: past block 40 the speed keeps rising slowly, so very long runs still end.
+- Stack Tower: perfect drops are easier to land on slower phones.
 
 ## 0.3.1
 
