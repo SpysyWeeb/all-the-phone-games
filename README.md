@@ -18,6 +18,12 @@ shows a banner linking to it; installing it over the old one keeps your scores.
 
 ## Releasing
 
+Version numbers follow `main.games.fixes`:
+
+- `x.0.0` is a main release.
+- `0.x.0` adds a game.
+- `0.0.x` is a bug fix or an addition to an existing game.
+
 1. Bump `version` in `package.json` and merge to `main`.
 2. Create a matching tag, e.g. `v0.2.0`: either push it with git, or draft a
    release on GitHub and let it create the tag.
