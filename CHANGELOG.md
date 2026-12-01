@@ -9,6 +9,15 @@
 - Stack Tower: perfect drops show "Perfect" (and "Perfect ×3" for a streak), and when you miss you see the block fall before the game-over screen, which now shows your perfect drops and best streak, or a tip on how to grow the block.
 - Stack Tower: past block 40 the speed keeps rising slowly, so very long runs still end.
 - Stack Tower: perfect drops are easier to land on slower phones.
+- Lane Dodger plays the same on every phone. Small screens no longer speed up sooner or leave less time to change lane. Taller screens start a little quicker than before. The car also slides between lanes at the same speed whatever the screen's refresh rate.
+- Lane Dodger: every row's gap can now be reached with a single lane change from the gap before, so you can't be caught out by picking the "wrong" gap.
+- Lane Dodger: about every 20 rows the gap jumps right across the road. Arrows show the way, and a long slide or two taps gets you there.
+- Lane Dodger keeps getting slowly harder after the first minute instead of levelling off.
+- Lane Dodger: when you crash, the game holds for a moment with a shake and shows the block you hit, and the game-over screen says how long you survived.
+- Lane Dodger: the first obstacles arrive sooner, and the hint now mentions tapping and the longer slide for two lanes.
+- Lane Dodger: the first row of obstacles always leaves your lane open, so you score a point while you read the hint, and the first move you need is for the second row.
+- Lane Dodger: lifting a thumb that was resting on the screen no longer changes lane.
+- Lane Dodger scores still count rows passed. Bests on small phones will be easier to beat; very high bests are a bit harder now that crossovers come along and the game keeps speeding up.
 
 ## 0.3.1
 
