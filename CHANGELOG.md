@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
 
 - Updates download by themselves on Wi-Fi and are ready to install with one tap.
 - After the first in-app update, later ones install without Android's "Update this app?" prompt (Android 12 and newer).
