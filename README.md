@@ -8,6 +8,7 @@ whether a newer version exists.
 ## Games
 
 - **Stack Tower** — tap to drop each block; whatever hangs over the edge is cut off.
+- **Lane Dodger** — swipe between three lanes as obstacles come faster and faster.
 
 ## Install
 

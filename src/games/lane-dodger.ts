@@ -1,0 +1,166 @@
+import type { GameDef, GameEnv, GameInstance } from "../shell/types";
+
+interface Row {
+  y: number;
+  /** Which of the three lanes hold an obstacle. */
+  blocked: [boolean, boolean, boolean];
+  hue: number;
+  passed: boolean;
+}
+
+const LANES = 3;
+const SWIPE = 22;
+
+function create(env: GameEnv): GameInstance {
+  const { width, height } = env;
+  const roadW = Math.min(width - 32, 360);
+  const roadX = (width - roadW) / 2;
+  const laneW = roadW / LANES;
+  const carW = laneW * 0.56;
+  const carH = carW * 1.5;
+  const carY = height - carH - Math.max(90, height * 0.14);
+  const blockH = carW;
+  const rowGap = height * 0.44;
+  // Never so fast that there is under ~0.4s between rows to change lane.
+  const maxSpeed = rowGap / 0.4;
+
+  const rows: Row[] = [];
+  let lane = 1;
+  let carX = laneX(1);
+  let speed = 330;
+  let passed = 0;
+  let scroll = 0;
+  let safeLane = 1;
+  let downX: number | null = null;
+  let swiped = false;
+
+  function laneX(index: number): number {
+    return roadX + laneW * index + laneW / 2;
+  }
+
+  function spawn(y: number): void {
+    // The open lane drifts by at most one per row, so every row is reachable.
+    safeLane = Math.max(0, Math.min(LANES - 1, safeLane + Math.floor(Math.random() * 3) - 1));
+    const blocked: [boolean, boolean, boolean] = [false, false, false];
+    const others = [0, 1, 2].filter((index) => index !== safeLane);
+    const both = Math.random() < Math.min(0.2 + passed * 0.012, 0.65);
+    if (both) {
+      for (const index of others) blocked[index] = true;
+    } else {
+      blocked[others[Math.floor(Math.random() * others.length)]!] = true;
+    }
+    rows.push({ y, blocked, hue: 340 + Math.random() * 50, passed: false });
+  }
+
+  function move(delta: number): void {
+    const next = Math.max(0, Math.min(LANES - 1, lane + delta));
+    if (next !== lane) {
+      lane = next;
+      env.buzz("light");
+    }
+  }
+
+  // The first row starts further away so there is time to read the hint.
+  spawn(-rowGap);
+
+  return {
+    pointerDown(x) {
+      downX = x;
+      swiped = false;
+    },
+
+    pointerMove(x) {
+      if (downX === null || swiped) return;
+      const dx = x - downX;
+      if (Math.abs(dx) >= SWIPE) {
+        swiped = true;
+        move(dx > 0 ? 1 : -1);
+      }
+    },
+
+    pointerUp(x) {
+      // A tap without a swipe steers towards the side that was tapped.
+      if (downX !== null && !swiped) move(x < width / 2 ? -1 : 1);
+      downX = null;
+    },
+
+    update(dt) {
+      speed = Math.min(speed + dt * 9, maxSpeed);
+      scroll = (scroll + speed * dt) % 64;
+      carX += (laneX(lane) - carX) * Math.min(1, dt * 22);
+
+      for (const row of rows) {
+        row.y += speed * dt;
+
+        if (!row.passed && row.y > carY + carH) {
+          row.passed = true;
+          passed += 1;
+          env.setScore(passed);
+        }
+
+        // Slightly forgiving hitbox: a graze is not a crash.
+        const overlapsY = row.y + blockH > carY + 6 && row.y < carY + carH - 6;
+        if (!overlapsY) continue;
+        for (let index = 0; index < LANES; index++) {
+          if (row.blocked[index] && Math.abs(laneX(index) - carX) < carW - 8) {
+            env.end();
+            return;
+          }
+        }
+      }
+
+      const last = rows[rows.length - 1]!;
+      if (last.y > rowGap - blockH) spawn(last.y - rowGap);
+      while (rows.length > 0 && rows[0]!.y > height) rows.shift();
+    },
+
+    render(ctx) {
+      ctx.fillStyle = "#12141c";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.fillStyle = "#1c1f2b";
+      ctx.fillRect(roadX, 0, roadW, height);
+
+      ctx.fillStyle = "rgba(255,255,255,0.14)";
+      for (let index = 1; index < LANES; index++) {
+        for (let y = scroll - 64; y < height; y += 64) {
+          ctx.fillRect(roadX + laneW * index - 2, y, 4, 30);
+        }
+      }
+
+      for (const row of rows) {
+        ctx.fillStyle = `hsl(${row.hue} 80% 60%)`;
+        for (let index = 0; index < LANES; index++) {
+          if (!row.blocked[index]) continue;
+          ctx.beginPath();
+          ctx.roundRect(laneX(index) - carW / 2, row.y, carW, blockH, 8);
+          ctx.fill();
+        }
+      }
+
+      ctx.fillStyle = "#4cc2ff";
+      ctx.beginPath();
+      ctx.roundRect(carX - carW / 2, carY, carW, carH, 12);
+      ctx.fill();
+      ctx.fillStyle = "rgba(6,32,46,0.55)";
+      ctx.beginPath();
+      ctx.roundRect(carX - carW / 2 + 7, carY + 12, carW - 14, carH * 0.26, 6);
+      ctx.fill();
+
+      if (passed === 0) {
+        ctx.fillStyle = "rgba(255,255,255,0.6)";
+        ctx.font = "600 16px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Swipe or tap a side to change lane", width / 2, height - 40);
+      }
+    },
+  };
+}
+
+export const laneDodger: GameDef = {
+  id: "lane-dodger",
+  name: "Lane Dodger",
+  tagline: "Swipe between lanes. It only gets faster.",
+  color: "#ff6b8b",
+  create,
+};
