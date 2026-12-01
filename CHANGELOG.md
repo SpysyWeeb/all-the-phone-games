@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.2
 
 - The app has its own icon, and a dark launch screen in place of the default one.
 - The menu shows the games as a grid of pictures of each game in play, with its name along the bottom. A button switches between the grid and the list, and the app remembers which you chose.
