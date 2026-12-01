@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.4
 
 - Squad Rush is rebuilt around three lanes: one adds soldiers, one holds gold boxes, one sends a crowd at you. Stand in a lane to collect from it or shoot up it.
 - Squad Rush: the lanes swap jobs about every 40 seconds. A white line rolls down the road to show the change, and whatever is already on the road keeps coming.
