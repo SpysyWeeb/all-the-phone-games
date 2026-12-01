@@ -113,6 +113,9 @@ button {
 }
 
 .card-best {
+  display: grid;
+  gap: 2px;
+  text-align: right;
   flex: none;
   font-size: 13px;
   font-weight: 600;
@@ -346,4 +349,42 @@ button {
 
 .btn-quiet {
   background: var(--panel);
+}
+
+/* Mode and upgrade picker */
+
+.picker-list {
+  display: grid;
+  gap: 12px;
+  width: min(320px, 100%);
+  margin: 8px 0;
+}
+
+.pick {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  text-align: left;
+  background: var(--panel);
+  border: 2px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+}
+
+.pick:active {
+  border-color: var(--accent);
+}
+
+.pick-title {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.pick-detail {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.btn[hidden] {
+  display: none;
 }

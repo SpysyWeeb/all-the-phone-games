@@ -1,8 +1,10 @@
+import { el } from "./dom";
 import { buzz } from "./feedback";
 import { getBest, submitScore } from "./storage";
-import type { GameDef, GameInstance } from "./types";
+import { bestKey, type Choice, type GameDef, type GameInstance } from "./types";
 
-type State = "playing" | "paused" | "over";
+// picking: choosing a mode before a run. choosing: answering a mid-run question.
+type State = "picking" | "playing" | "choosing" | "paused" | "over";
 
 export interface Host {
   /** Handles the Android back button: pause first, then leave. */
@@ -12,7 +14,7 @@ export interface Host {
   destroy(): void;
 }
 
-/** Runs one game full-screen: canvas, loop, HUD, pause and game-over screens. */
+/** Runs one game full-screen: canvas, loop, HUD, and the screens around a run. */
 export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): Host {
   const screen = document.createElement("main");
   screen.className = "host";
@@ -27,7 +29,13 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
       <p class="overlay-score"></p>
       <p class="overlay-best"></p>
       <button type="button" class="btn btn-primary"></button>
-      <button type="button" class="btn btn-quiet">Menu</button>
+      <button type="button" class="btn btn-quiet btn-mode" hidden>Change mode</button>
+      <button type="button" class="btn btn-quiet btn-menu">Menu</button>
+    </div>
+    <div class="overlay picker" hidden>
+      <h2 class="overlay-title picker-title"></h2>
+      <div class="picker-list"></div>
+      <button type="button" class="btn btn-quiet picker-menu">Menu</button>
     </div>`;
   root.replaceChildren(screen);
 
@@ -35,18 +43,24 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
   const ctx = canvas.getContext("2d")!;
   const scoreEl = screen.querySelector<HTMLElement>(".hud-score")!;
   const overlay = screen.querySelector<HTMLElement>(".overlay")!;
-  const titleEl = screen.querySelector<HTMLElement>(".overlay-title")!;
+  const titleEl = overlay.querySelector<HTMLElement>(".overlay-title")!;
   const overScoreEl = screen.querySelector<HTMLElement>(".overlay-score")!;
   const bestEl = screen.querySelector<HTMLElement>(".overlay-best")!;
   const primaryBtn = screen.querySelector<HTMLButtonElement>(".btn-primary")!;
-  const menuBtn = screen.querySelector<HTMLButtonElement>(".btn-quiet")!;
+  const modeBtn = screen.querySelector<HTMLButtonElement>(".btn-mode")!;
+  const menuBtn = screen.querySelector<HTMLButtonElement>(".btn-menu")!;
   const pauseBtn = screen.querySelector<HTMLButtonElement>(".hud-pause")!;
+  const picker = screen.querySelector<HTMLElement>(".picker")!;
+  const pickerTitle = screen.querySelector<HTMLElement>(".picker-title")!;
+  const pickerList = screen.querySelector<HTMLElement>(".picker-list")!;
+  const pickerMenu = screen.querySelector<HTMLButtonElement>(".picker-menu")!;
 
-  let state: State = "playing";
+  let state: State = "picking";
+  let mode: string | undefined;
   let score = 0;
   let width = 0;
   let height = 0;
-  let instance: GameInstance;
+  let instance: GameInstance | null = null;
   let frame = 0;
   let last = 0;
   let destroyed = false;
@@ -61,22 +75,88 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  // The tap that ends a run (or wins an upgrade) must not also press a button
+  // on the screen that appears under the finger, so buttons on a screen that
+  // has just appeared ignore taps for a moment.
+  function guarded(action: () => void): () => void {
+    return () => {
+      if (performance.now() - overlayShownAt > 350) action();
+    };
+  }
+
+  /** Shows the picker screen with one large button per option. */
+  function showPicker(title: string, options: Choice[], withMenu: boolean, onPick: (index: number) => void): void {
+    pickerTitle.textContent = title;
+    pickerList.replaceChildren(
+      ...options.map((option, index) => {
+        const button = el("button", "pick");
+        button.type = "button";
+        button.append(el("span", "pick-title", option.title), el("span", "pick-detail", option.detail));
+        button.addEventListener(
+          "click",
+          guarded(() => {
+            picker.hidden = true;
+            onPick(index);
+          }),
+        );
+        return button;
+      }),
+    );
+    pickerMenu.hidden = !withMenu;
+    overlay.hidden = true;
+    picker.hidden = false;
+    overlayShownAt = performance.now();
+  }
+
+  function pickMode(): void {
+    const modes = game.modes!;
+    state = "picking";
+    instance = null;
+    scoreEl.textContent = "";
+    showPicker(
+      game.name,
+      modes.map((item) => {
+        const best = getBest(bestKey(game, item.id));
+        return { title: item.name, detail: best > 0 ? `${item.tagline} Best ${best}.` : item.tagline };
+      }),
+      true,
+      (index) => {
+        mode = modes[index]!.id;
+        startRun();
+      },
+    );
+  }
+
   function startRun(): void {
     fit();
     score = 0;
     scoreEl.textContent = "0";
     overlay.hidden = true;
+    picker.hidden = true;
     state = "playing";
-    instance = game.create({
-      width,
-      height,
-      setScore(value) {
-        score = value;
-        scoreEl.textContent = String(value);
+    instance = game.create(
+      {
+        width,
+        height,
+        setScore(value) {
+          score = value;
+          scoreEl.textContent = String(value);
+        },
+        end: finish,
+        buzz,
+        choose(prompt, choices) {
+          return new Promise((resolve) => {
+            state = "choosing";
+            showPicker(prompt, choices, false, (index) => {
+              state = "playing";
+              last = performance.now();
+              resolve(index);
+            });
+          });
+        },
       },
-      end: finish,
-      buzz,
-    });
+      mode,
+    );
     last = performance.now();
   }
 
@@ -84,32 +164,26 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
     titleEl.textContent = title;
     primaryBtn.textContent = action;
     overScoreEl.textContent = `Score ${score}`;
+    modeBtn.hidden = !(game.modes && state === "over");
     overlay.hidden = false;
     overlayShownAt = performance.now();
-  }
-
-  // The tap that ends a run must not also press a button on the screen that
-  // appears under the finger, so overlay buttons ignore taps for a moment.
-  function guarded(action: () => void): () => void {
-    return () => {
-      if (performance.now() - overlayShownAt > 350) action();
-    };
   }
 
   function finish(): void {
     if (state !== "playing") return;
     state = "over";
     buzz("heavy");
-    const isBest = submitScore(game.id, score);
+    const key = bestKey(game, mode);
+    const isBest = submitScore(key, score);
     showOverlay("Game over", "Play again");
-    bestEl.textContent = isBest ? "New best!" : `Best ${getBest(game.id)}`;
+    bestEl.textContent = isBest ? "New best!" : `Best ${getBest(key)}`;
   }
 
   function pause(): void {
     if (state !== "playing") return;
     state = "paused";
     showOverlay("Paused", "Resume");
-    bestEl.textContent = `Best ${getBest(game.id)}`;
+    bestEl.textContent = `Best ${getBest(bestKey(game, mode))}`;
   }
 
   function resume(): void {
@@ -124,6 +198,11 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
     // Clamp so a long stall never turns into one huge step.
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
+    if (!instance) {
+      ctx.fillStyle = "#12141c";
+      ctx.fillRect(0, 0, width, height);
+      return;
+    }
     if (state === "playing") instance.update(dt);
     instance.render(ctx);
   }
@@ -134,13 +213,13 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
   }
 
   canvas.addEventListener("pointerdown", (event) => {
-    if (state === "playing") instance.pointerDown?.(...point(event));
+    if (state === "playing") instance?.pointerDown?.(...point(event));
   });
   canvas.addEventListener("pointermove", (event) => {
-    if (state === "playing") instance.pointerMove?.(...point(event));
+    if (state === "playing") instance?.pointerMove?.(...point(event));
   });
   canvas.addEventListener("pointerup", (event) => {
-    if (state === "playing") instance.pointerUp?.(...point(event));
+    if (state === "playing") instance?.pointerUp?.(...point(event));
   });
 
   pauseBtn.addEventListener("click", pause);
@@ -148,7 +227,9 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
     "click",
     guarded(() => (state === "paused" ? resume() : startRun())),
   );
+  modeBtn.addEventListener("click", guarded(pickMode));
   menuBtn.addEventListener("click", guarded(onExit));
+  pickerMenu.addEventListener("click", guarded(onExit));
 
   const onVisibility = () => {
     if (document.hidden) pause();
@@ -162,13 +243,16 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("resize", onResize);
 
-  startRun();
+  fit();
+  if (game.modes) pickMode();
+  else startRun();
   frame = requestAnimationFrame(loop);
 
   return {
     back() {
       if (state === "playing") pause();
-      else onExit();
+      // A mid-run question has to be answered; back does nothing there.
+      else if (state !== "choosing") onExit();
     },
     pause,
     destroy() {

@@ -9,6 +9,7 @@ whether a newer version exists.
 
 - **Stack Tower** — tap to drop each block; whatever hangs over the edge is cut off.
 - **Lane Dodger** — swipe between three lanes as obstacles come faster and faster.
+- **Squad Rush** — drag a squad that fires by itself, grow it through gates and pick upgrades. Two modes: Endless and Stages.
 
 ## Install
 
@@ -49,5 +50,7 @@ The app is TypeScript and canvas, wrapped as an Android app with Capacitor.
 2. Add it to the list in `src/games/index.ts`.
 
 The shell provides the canvas, game loop, pause, score display, best-score
-saving and the game-over screen. A game only implements `update`, `render`
+saving and the game-over screen. A game can also declare `modes` (the shell
+asks which one before a run and keeps a best score for each) and call
+`env.choose` to offer the player a pick mid-run, such as an upgrade. A game only implements `update`, `render`
 and its touch handlers.

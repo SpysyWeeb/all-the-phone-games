@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added Squad Rush: drag a squad that fires by itself, grow it through gates and pick an upgrade at each checkpoint.
+- Squad Rush has two modes: Endless (waves and bosses until you fall) and Stages (destroy the bases to advance).
+
 ## 0.2.2
 
 - Updates download by themselves on Wi-Fi and are ready to install with one tap.
