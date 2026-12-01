@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Lane Dodger can be played with your thumb held down: a short slide changes one lane and a longer slide changes two, in either direction, without lifting. Tapping a side still works.
+
 ## 0.3.0
 
 - Added Squad Rush: drag a squad whose soldiers each fire their own weapon. Gates add or remove soldiers, and gold blocks give the upgrade written on them if you destroy them before they reach you.

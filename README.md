@@ -8,7 +8,7 @@ whether a newer version exists.
 ## Games
 
 - **Stack Tower** — tap to drop each block; whatever hangs over the edge is cut off.
-- **Lane Dodger** — swipe between three lanes as obstacles come faster and faster.
+- **Lane Dodger** — slide your thumb between three lanes as obstacles come faster and faster.
 - **Squad Rush** — drag a squad that fires by itself; gates add soldiers and gold blocks hold upgrades.
 - **Hold the Line** — send soldiers through multiplier gates to break the enemy bases before your line gives way.
 

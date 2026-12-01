@@ -9,7 +9,11 @@ interface Row {
 }
 
 const LANES = 3;
-const SWIPE = 22;
+// Sliding the thumb this far changes one lane. Carrying on the same way
+// changes another lane for every further SLIDE_MORE, so a short slide is one
+// lane and a long one is two, all without lifting.
+const SLIDE_FIRST = 22;
+const SLIDE_MORE = 46;
 
 function create(env: GameEnv): GameInstance {
   const { width, height } = env;
@@ -31,8 +35,10 @@ function create(env: GameEnv): GameInstance {
   let passed = 0;
   let scroll = 0;
   let safeLane = 1;
-  let downX: number | null = null;
-  let swiped = false;
+  /** Where the next lane change is measured from while a thumb is down. */
+  let anchorX: number | null = null;
+  /** Direction of the last lane change in this touch; 0 before the first. */
+  let slid = 0;
 
   function laneX(index: number): number {
     return roadX + laneW * index + laneW / 2;
@@ -65,28 +71,34 @@ function create(env: GameEnv): GameInstance {
 
   return {
     pointerDown(x) {
-      downX = x;
-      swiped = false;
+      anchorX = x;
+      slid = 0;
     },
 
     pointerMove(x) {
-      if (downX === null || swiped) return;
-      const dx = x - downX;
-      if (Math.abs(dx) >= SWIPE) {
-        swiped = true;
-        move(dx > 0 ? 1 : -1);
+      if (anchorX === null) return;
+      // One lane per step of thumb travel. The anchor follows each step, so
+      // sliding back the other way responds straight away.
+      for (;;) {
+        const dx = x - anchorX;
+        const direction = dx > 0 ? 1 : -1;
+        const needed = direction === slid ? SLIDE_MORE : SLIDE_FIRST;
+        if (Math.abs(dx) < needed) break;
+        anchorX += direction * needed;
+        slid = direction;
+        move(direction);
       }
     },
 
     pointerUp(x) {
-      // A tap without a swipe steers towards the side that was tapped.
-      if (downX !== null && !swiped) move(x < width / 2 ? -1 : 1);
-      downX = null;
+      // A tap without a slide steers towards the side that was tapped.
+      if (anchorX !== null && slid === 0) move(x < width / 2 ? -1 : 1);
+      anchorX = null;
     },
 
     pointerCancel() {
       // An interrupted touch is not a tap.
-      downX = null;
+      anchorX = null;
     },
 
     update(dt) {
@@ -156,7 +168,7 @@ function create(env: GameEnv): GameInstance {
         ctx.fillStyle = "rgba(255,255,255,0.6)";
         ctx.font = "600 16px system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("Swipe or tap a side to change lane", width / 2, height - 40);
+        ctx.fillText("Slide your thumb to change lane", width / 2, height - 40);
       }
     },
   };
@@ -165,7 +177,7 @@ function create(env: GameEnv): GameInstance {
 export const laneDodger: GameDef = {
   id: "lane-dodger",
   name: "Lane Dodger",
-  tagline: "Swipe between lanes. It only gets faster.",
+  tagline: "Slide between lanes. It only gets faster.",
   color: "#ff6b8b",
   create,
 };
