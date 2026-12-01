@@ -33,10 +33,12 @@ export function submitScore(gameId: string, score: number): boolean {
 
 export interface Settings {
   vibration: boolean;
+  /** How the menu shows the games. */
+  layout: "grid" | "list";
 }
 
 export function getSettings(): Settings {
-  return { vibration: true, ...read<Partial<Settings>>("settings", {}) };
+  return { vibration: true, layout: "grid", ...read<Partial<Settings>>("settings", {}) };
 }
 
 export function saveSettings(settings: Settings): void {

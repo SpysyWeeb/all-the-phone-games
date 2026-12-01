@@ -46,6 +46,20 @@ export interface GameInstance {
   pointerCancel?(): void;
 }
 
+/**
+ * What a game's `preview` script can do to stage the picture shown on its
+ * menu tile: let time pass and move one finger, in the game's own coordinates.
+ */
+export interface PreviewPlayer {
+  width: number;
+  height: number;
+  /** Let the game run for this many seconds. */
+  wait(seconds: number): void;
+  down(x: number, y: number): void;
+  move(x: number, y: number): void;
+  up(): void;
+}
+
 export interface GameDef {
   /** Also the key the best score is saved under, so it must never change. */
   id: string;
@@ -57,4 +71,11 @@ export interface GameDef {
   scoreLabel?: string;
   /** Called for every new run, including retries. */
   create(env: GameEnv): GameInstance;
+  /**
+   * Plays the opening of a run to reach a moment worth showing on the menu
+   * tile. The shell runs it off screen against a fresh instance with a fixed
+   * seed, then draws one frame. Without it the tile shows the game after
+   * three idle seconds.
+   */
+  preview?(player: PreviewPlayer): void;
 }

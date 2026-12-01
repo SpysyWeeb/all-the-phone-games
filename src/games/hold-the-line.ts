@@ -471,4 +471,9 @@ export const holdTheLine: GameDef = {
   color: "#7ee787",
   scoreLabel: "Bases destroyed",
   create: createHoldTheLine,
+  preview(player) {
+    // Hold under the first gate long enough for the stream to reach the base.
+    player.down(player.width / 2, player.height - 100);
+    player.wait(7.6);
+  },
 };

@@ -46,6 +46,25 @@ button {
   overflow-y: auto;
 }
 
+.menu-strapline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 6px 0 20px;
+}
+
+.view-toggle {
+  flex: none;
+  min-width: 56px;
+  padding: 9px 12px;
+  background: var(--panel);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .menu-title {
   margin: 0;
   font-size: 28px;
@@ -53,7 +72,7 @@ button {
 }
 
 .menu-sub {
-  margin: 6px 0 24px;
+  margin: 0;
   color: var(--muted);
 }
 
@@ -117,6 +136,58 @@ button {
   font-size: 13px;
   font-weight: 600;
   color: var(--accent);
+}
+
+/* The same cards as a grid of gameplay pictures, name along the bottom. */
+
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.menu-grid .card {
+  position: relative;
+  display: block;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border-left: 0;
+  border-bottom: 4px solid var(--accent);
+}
+
+.card-shot {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--bg);
+}
+
+.menu-grid .card-text {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 34px 10px 9px;
+  background: linear-gradient(rgba(12, 14, 20, 0), rgba(12, 14, 20, 0.94) 60%);
+}
+
+.menu-grid .card-name {
+  font-size: 16px;
+}
+
+.menu-grid .card-tagline {
+  display: none;
+}
+
+.menu-grid .card-best {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 8px;
+  background: rgba(12, 14, 20, 0.8);
+  border-radius: 999px;
+  font-size: 12px;
 }
 
 .menu-footer {

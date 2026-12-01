@@ -180,4 +180,12 @@ export const laneDodger: GameDef = {
   tagline: "Slide between lanes. It only gets faster.",
   color: "#ff6b8b",
   create,
+  preview(player) {
+    // Slide out of the way of the first row, then stop with the next one coming.
+    player.wait(1);
+    player.down(180, 400);
+    player.move(206, 400);
+    player.up();
+    player.wait(2.5);
+  },
 };

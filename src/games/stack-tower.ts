@@ -136,4 +136,14 @@ export const stackTower: GameDef = {
   tagline: "Tap to drop. Miss the edge and it shrinks.",
   color: "#4cc2ff",
   create,
+  preview(player) {
+    // Nine drops timed to land, some a little off so that pieces get cut,
+    // then a moment more so the next block is seen sliding in.
+    for (const wait of [1.7, 1.667, 1.45, 1.417, 1.317, 1.35, 1.183, 1.183, 1.083]) {
+      player.wait(wait);
+      player.down(player.width / 2, player.height / 2);
+      player.up();
+    }
+    player.wait(0.5);
+  },
 };

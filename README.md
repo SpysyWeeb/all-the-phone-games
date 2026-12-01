@@ -58,7 +58,10 @@ its touch handlers. It can also:
 - call `env.setNote` to add a line to the game-over screen, and set
   `scoreLabel` to say what its score counts;
 - use `env.random()` instead of `Math.random()`, so a run can be replayed from
-  a seed.
+  a seed;
+- provide a `preview` script: a few seconds of scripted play that stage the
+  picture shown on the game's menu tile. The menu plays it off screen from a
+  fixed seed and draws one frame, so tiles never go stale.
 
 A game's `id` is the key its best score is saved under, so never change one
 after release.
@@ -68,4 +71,9 @@ after release.
 `npm test` plays Squad Rush and Hold the Line headlessly with scripted players
 from fixed seeds, and fails if how long they last drifts outside the intended
 range. Run `node --experimental-strip-types tests/balance.ts --report` to see
-the numbers when tuning. The build runs it on every push.
+the numbers when tuning.
+
+It also plays every game's `preview` script and fails if one ends the run or
+draws nothing, since a change to a game's rules can quietly break its tile.
+
+The build runs both on every push.

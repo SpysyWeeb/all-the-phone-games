@@ -577,4 +577,11 @@ export const squadRush: GameDef = {
   tagline: "Grow a squad and shoot through the horde.",
   color: "#ffd166",
   create: createSquadRush,
+  preview(player) {
+    // A few seconds of play, with the squad steered off centre.
+    player.down(180, 500);
+    player.wait(3.2);
+    player.move(250, 500);
+    player.wait(3.3);
+  },
 };

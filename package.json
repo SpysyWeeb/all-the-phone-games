@@ -10,7 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "sync": "npm run build && cap sync android",
-    "test": "node --experimental-strip-types --no-warnings tests/balance.ts"
+    "test": "node --experimental-strip-types --no-warnings tests/balance.ts && node --experimental-strip-types --no-warnings tests/previews.ts"
   },
   "dependencies": {
     "@capacitor/android": "^9.0.0",
