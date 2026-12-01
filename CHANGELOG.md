@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Added Squad Rush: drag a squad whose soldiers each fire their own weapon. Gates add or remove soldiers, and gold blocks give the upgrade written on them if you destroy them before they reach you.
 - Added Hold the Line: hold and drag to send a stream of soldiers through multiplier gates and into the enemy bases, before their soldiers wear down your line. Pick an upgrade after each wave.
