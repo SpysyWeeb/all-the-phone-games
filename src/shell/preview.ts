@@ -47,6 +47,11 @@ export function stagePreview(game: GameDef): { instance: GameInstance; over: boo
     buzz() {},
     // A preview never answers a question; the game simply stays frozen there.
     choose: () => new Promise(() => {}),
+    // A preview never sees or changes what the player has kept.
+    saved: null,
+    save() {},
+    best: 0,
+    submitBest() {},
   });
   const script = game.preview ?? ((player) => player.wait(3));
   script({

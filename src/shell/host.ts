@@ -1,6 +1,6 @@
 import { el } from "./dom";
 import { buzz } from "./feedback";
-import { getBest, submitScore } from "./storage";
+import { getBest, getSave, putSave, submitScore } from "./storage";
 import type { Choice, GameDef, GameInstance } from "./types";
 
 // choosing: answering a mid-run question from the game.
@@ -177,6 +177,12 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
             if (stale) pause();
           });
         });
+      },
+      saved: getSave(game.id),
+      save: (value) => putSave(game.id, value),
+      best: getBest(game.id),
+      submitBest: (value) => {
+        submitScore(game.id, value);
       },
     });
     last = performance.now();

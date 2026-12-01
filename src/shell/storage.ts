@@ -31,6 +31,16 @@ export function submitScore(gameId: string, score: number): boolean {
   return true;
 }
 
+/** What a game last kept with `putSave`, or null. */
+export function getSave(gameId: string): unknown {
+  return read<unknown>(`save:${gameId}`, null);
+}
+
+/** Replaces what is kept for a game. `undefined` is kept as null. */
+export function putSave(gameId: string, value: unknown): void {
+  write(`save:${gameId}`, value === undefined ? null : value);
+}
+
 export interface Settings {
   vibration: boolean;
   /** How the menu shows the games. */

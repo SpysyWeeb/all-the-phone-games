@@ -11,6 +11,7 @@ whether a newer version exists.
 - **Lane Dodger** — slide your thumb between three lanes as obstacles come faster and faster, and now and then the gap jumps right across the road.
 - **Squad Rush** — three lanes that swap jobs about every 40 seconds: stand on the blue pads to grow, break gold boxes for stronger shots, and keep the crowd off your line.
 - **Hold the Line** — send soldiers through multiplier gates to break the enemy bases before your line gives way.
+- **Unmix** — tap a column to lift its top colour and tap where it goes; make every column one colour, level after level.
 
 ## Install
 
@@ -59,12 +60,16 @@ its touch handlers. It can also:
   `scoreLabel` to say what its score counts;
 - use `env.random()` instead of `Math.random()`, so a run can be replayed from
   a seed;
+- call `env.save` to keep its progress on the device and read it back from
+  `env.saved` when a run starts (menu previews get nothing and keep nothing),
+  read `env.best`, and call `env.submitBest` to record a best without ending
+  the run;
 - provide a `preview` script: a few seconds of scripted play that stage the
   picture shown on the game's menu tile. The menu plays it off screen from a
   fixed seed and draws one frame, so tiles never go stale.
 
-A game's `id` is the key its best score is saved under, so never change one
-after release.
+A game's `id` is the key its best score and saved progress are kept under,
+so never change one after release.
 
 ## Testing
 
@@ -94,6 +99,12 @@ after release.
 To see the numbers when tuning, run
 `node --experimental-strip-types --no-warnings tests/squad-rush.ts --report`
 (the full band table); the other games' test files take `--report` too.
+
+It also checks Unmix: every level it tests is replayed by a separate checker
+that shares no code with the game, so each one is proved solvable, and it
+plays the game by taps to check undo, saving and the stuck message.
+`tests/storage.ts` checks the saved progress the shell keeps for games, and
+that a menu picture can neither read nor change it.
 
 `npm test` runs every file directly in `tests/`; shared helpers live in
 `tests/support/`. The build runs the tests on every push.

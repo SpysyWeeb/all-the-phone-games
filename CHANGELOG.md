@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added Unmix: tap a column to lift its top colour and tap where it goes, until every column holds one colour. Levels never run out and every one can be solved.
+- Unmix: Undo and Restart are free, and when a level can no longer be finished the game says so and offers Rewind, back to the last move that still could.
+- Unmix: leaving costs nothing. The level and every move are kept, even if the app is closed.
+- Unmix: each colour also has its own mark, so colours can be told apart without relying on hue.
+
 ## 0.3.4
 
 - Squad Rush is rebuilt around three lanes: one adds soldiers, one holds gold boxes, one sends a crowd at you. Stand in a lane to collect from it or shoot up it.

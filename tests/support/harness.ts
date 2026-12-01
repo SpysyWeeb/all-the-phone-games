@@ -59,6 +59,10 @@ export interface Session {
    * answers come from one sequence.
    */
   answerRandom: () => number;
+  /** Every value the game kept with `env.save`, oldest first. */
+  saves: unknown[];
+  /** Every best the game recorded with `env.submitBest`, oldest first. */
+  bests: number[];
 }
 
 /**
@@ -68,7 +72,15 @@ export interface Session {
  */
 export function session(
   seed: number,
-  options: { width?: number; height?: number; answer?: (choices: number, random: () => number) => number } = {},
+  options: {
+    width?: number;
+    height?: number;
+    answer?: (choices: number, random: () => number) => number;
+    /** What `env.saved` holds at the start of the run (default null). */
+    saved?: unknown;
+    /** What `env.best` holds at the start of the run (default 0). */
+    best?: number;
+  } = {},
 ): Session {
   const random = seeded(seed);
   const answerRandom = seeded(seed + 9999);
@@ -101,6 +113,14 @@ export function session(
         const pick = options.answer ?? ((count, source) => Math.floor(source() * count));
         return Promise.resolve(pick(choices.length, answerRandom));
       },
+      saved: options.saved === undefined ? null : options.saved,
+      save: (value) => {
+        run.saves.push(value);
+      },
+      best: options.best ?? 0,
+      submitBest: (value) => {
+        run.bests.push(value);
+      },
     },
     async settle() {
       if (!pending) return;
@@ -108,6 +128,8 @@ export function session(
       await new Promise((resolve) => setTimeout(resolve, 0));
     },
     answerRandom,
+    saves: [],
+    bests: [],
   };
   return run;
 }

@@ -27,6 +27,24 @@ export interface GameEnv {
    * question can be open at a time, and only during play.
    */
   choose(prompt: string, choices: Choice[]): Promise<number>;
+  /**
+   * What this game last kept with `save`, read once when the run starts; null
+   * when nothing was kept or it cannot be read. It may come from an older
+   * version of the game, so check its shape before trusting it.
+   */
+  saved: unknown;
+  /**
+   * Keep one small JSON value for this game on the device, replacing the last
+   * one. Never throws; if storage is unavailable nothing is kept.
+   */
+  save(value: unknown): void;
+  /** This game's saved best when the run started (0 if none). */
+  best: number;
+  /**
+   * Record a best without ending the run, by the same rule as at game over:
+   * it is kept only if it beats the saved best.
+   */
+  submitBest(score: number): void;
 }
 
 /** One run of a game. The shell owns the loop, the canvas and pausing. */
