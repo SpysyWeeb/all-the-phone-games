@@ -8,14 +8,17 @@ import {
   downloadUpdate,
   installUpdate,
   updatesEnabled,
+  watchUpdates,
   type Update,
+  type UpdateState,
 } from "./update";
 
 function megabytes(bytes: number): string {
   return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
 
-export function showSettings(root: HTMLElement, onBack: () => void): void {
+/** Shows the settings screen. Returns a function to call when leaving it. */
+export function showSettings(root: HTMLElement, onBack: () => void): () => void {
   const screen = el("main", "menu");
 
   const header = el("header", "settings-header");
@@ -50,15 +53,17 @@ export function showSettings(root: HTMLElement, onBack: () => void): void {
   const bar = el("div", "progress");
   const fill = el("div", "progress-fill");
   bar.append(fill);
-  bar.hidden = true;
   panel.append(el("h2", "panel-title", `Version ${currentVersion}`), status, bar, actions);
 
   const notesTitle = el("h2", "panel-title");
   const notesBody = el("div", "");
   const notesPanel = el("section", "panel");
   notesPanel.append(notesTitle, notesBody);
+  let notesShown = "";
 
   function showNotes(version: string, markdown: string): void {
+    if (notesShown === version) return;
+    notesShown = version;
     notesTitle.textContent = `What's new in ${version}`;
     notesBody.replaceChildren(
       markdown.trim() ? renderNotes(markdown) : el("p", "panel-status", "No notes for this version."),
@@ -80,80 +85,75 @@ export function showSettings(root: HTMLElement, onBack: () => void): void {
     return link;
   }
 
-  async function install(update: Update): Promise<void> {
-    try {
-      const result = await installUpdate();
-      status.textContent =
-        result === "needs-permission"
-          ? "Allow this app to install apps in the screen that opened, then come back and tap Install."
-          : "Follow Android's prompt to finish installing.";
-    } catch {
-      status.textContent = "The installer could not be opened.";
+  function render(state: UpdateState): void {
+    bar.hidden = state.phase !== "downloading";
+    if ("update" in state) {
+      showNotes(state.update.version, state.update.notes || bundledNotes(state.update.version));
+    } else {
+      showNotes(currentVersion, bundledNotes(currentVersion));
     }
-    actions.replaceChildren(button("Install", true, () => void install(update)), pageLink(update));
-  }
 
-  async function download(update: Update): Promise<void> {
-    actions.replaceChildren();
-    bar.hidden = false;
-    fill.style.width = "0%";
-    status.textContent = "Starting download…";
-    try {
-      await downloadUpdate(update, ({ received, total }) => {
+    switch (state.phase) {
+      case "idle":
+        status.textContent = "";
+        actions.replaceChildren();
+        if (updatesEnabled) actions.append(button("Check for updates", false, () => void checkForUpdate()));
+        break;
+      case "checking":
+        status.textContent = "Checking for updates…";
+        actions.replaceChildren();
+        break;
+      case "current":
+        status.textContent = "You're up to date.";
+        actions.replaceChildren(button("Check for updates", false, () => void checkForUpdate()));
+        break;
+      case "check-failed":
+        status.textContent = "Couldn't reach GitHub to check for updates.";
+        actions.replaceChildren(button("Check for updates", false, () => void checkForUpdate()));
+        break;
+      case "available":
+        status.textContent = state.message ?? `Version ${state.update.version} is available.`;
+        if (canInstallInApp) {
+          actions.replaceChildren(
+            button(state.message ? "Try again" : "Download and install", true, () => {
+              void downloadUpdate().then(installUpdate);
+            }),
+          );
+          if (state.message) actions.append(pageLink(state.update));
+        } else {
+          const link = el("a", "btn btn-primary btn-link", "Download");
+          link.href = state.update.url;
+          actions.replaceChildren(link);
+        }
+        break;
+      case "downloading": {
+        const { received, total } = state;
         if (total > 0) {
           const percent = Math.min(100, Math.round((received / total) * 100));
           fill.style.width = `${percent}%`;
-          status.textContent = `Downloading… ${percent}% (${megabytes(received)} of ${megabytes(total)})`;
+          status.textContent = `Downloading version ${state.update.version}… ${percent}% (${megabytes(received)} of ${megabytes(total)})`;
         } else {
-          status.textContent = `Downloading… ${megabytes(received)}`;
+          fill.style.width = "0%";
+          status.textContent = `Downloading version ${state.update.version}… ${megabytes(received)}`;
         }
-      });
-    } catch {
-      bar.hidden = true;
-      status.textContent = "The download failed. Check your connection and try again.";
-      actions.replaceChildren(button("Try again", true, () => void download(update)), pageLink(update));
-      return;
-    }
-    fill.style.width = "100%";
-    await install(update);
-  }
-
-  function offer(update: Update): void {
-    status.textContent = `Version ${update.version} is available.`;
-    showNotes(update.version, update.notes || bundledNotes(update.version));
-    if (canInstallInApp) {
-      actions.replaceChildren(button("Download and install", true, () => void download(update)));
-    } else {
-      const link = el("a", "btn btn-primary btn-link", "Download");
-      link.href = update.url;
-      actions.replaceChildren(link);
-    }
-  }
-
-  async function check(force: boolean): Promise<void> {
-    status.textContent = "Checking for updates…";
-    actions.replaceChildren();
-    bar.hidden = true;
-    try {
-      const update = await checkForUpdate(force);
-      if (update) {
-        offer(update);
-        return;
+        actions.replaceChildren();
+        break;
       }
-      status.textContent = "You're up to date.";
-    } catch {
-      status.textContent = "Couldn't reach GitHub to check for updates.";
+      case "ready":
+        status.textContent = state.message ?? `Version ${state.update.version} is ready to install.`;
+        actions.replaceChildren(button("Install", true, () => void installUpdate()));
+        if (state.message) actions.append(pageLink(state.update));
+        break;
+      case "installing":
+        status.textContent =
+          state.message ?? `Installing version ${state.update.version}… The app will close when it's done.`;
+        actions.replaceChildren();
+        break;
     }
-    actions.replaceChildren(button("Check for updates", false, () => void check(true)));
   }
 
-  showNotes(currentVersion, bundledNotes(currentVersion));
-  if (updatesEnabled) {
-    void check(false);
-  } else {
-    status.textContent = "";
-  }
-
+  const stop = watchUpdates(render);
   screen.append(panel, notesPanel);
   root.replaceChildren(screen);
+  return stop;
 }

@@ -25,6 +25,8 @@
 
         </activity>
 
+        <receiver android:name=".UpdateReceiver" android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -39,8 +41,14 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Lets the in-app updater open Android's installer for a downloaded
-         release. Google Play restricts this permission, so a Play Store build
-         must remove it along with the updater (VITE_UPDATE_CHECK=off). -->
+    <!-- The in-app updater. Google Play restricts installing packages, so a
+         Play Store build must remove these permissions and the updater
+         (VITE_UPDATE_CHECK=off). -->
+    <!-- Download updates by themselves only on an unmetered network. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Install a downloaded release. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 12+: an update over a version this app installed itself does
+         not ask "Update this app?" again. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 </manifest>
