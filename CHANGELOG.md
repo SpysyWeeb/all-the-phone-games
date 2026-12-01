@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - Lane Dodger can be played with your thumb held down: a short slide changes one lane and a longer slide changes two, in either direction, without lifting. Tapping a side still works.
 
