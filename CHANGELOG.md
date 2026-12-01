@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - Added Unmix: tap a column to lift its top colour and tap where it goes, until every column holds one colour. Levels never run out and every one can be solved.
 - Unmix: Undo and Restart are free, and when a level can no longer be finished the game says so and offers Rewind, back to the last move that still could.
