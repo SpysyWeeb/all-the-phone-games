@@ -57,6 +57,17 @@ button {
   color: var(--muted);
 }
 
+.update {
+  display: block;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  background: var(--accent);
+  color: #06202e;
+  border-radius: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
 .menu-list {
   display: grid;
   gap: 12px;
@@ -103,8 +114,16 @@ button {
 }
 
 .menu-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   margin-top: auto;
   padding-top: 24px;
+}
+
+.menu-version {
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .toggle {

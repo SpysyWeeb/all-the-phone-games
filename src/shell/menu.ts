@@ -1,5 +1,6 @@
 import { games } from "../games";
 import { getBest, getSettings, saveSettings } from "./storage";
+import { checkForUpdate } from "./update";
 import type { GameDef } from "./types";
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -20,6 +21,15 @@ export function showMenu(root: HTMLElement, onPick: (game: GameDef) => void): vo
   header.append(el("h1", "menu-title", "All The Phone Games"));
   header.append(el("p", "menu-sub", "Pick one. Play a bit. Put it down."));
   screen.append(header);
+
+  void checkForUpdate().then((update) => {
+    if (!update) return;
+    const banner = el("a", "update", `Version ${update.version} is out. Tap to download.`);
+    banner.href = update.url;
+    banner.target = "_blank";
+    banner.rel = "noopener";
+    header.after(banner);
+  });
 
   const list = el("div", "menu-list");
   for (const game of games) {
@@ -49,7 +59,7 @@ export function showMenu(root: HTMLElement, onPick: (game: GameDef) => void): vo
   });
   paint();
   const footer = el("footer", "menu-footer");
-  footer.append(toggle);
+  footer.append(toggle, el("span", "menu-version", `v${__APP_VERSION__}`));
   screen.append(footer);
 
   root.replaceChildren(screen);

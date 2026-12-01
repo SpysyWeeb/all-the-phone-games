@@ -1,8 +1,9 @@
 # All The Phone Games (ATPG)
 
 A collection of small phone games for wasting time. Open it, play for thirty
-seconds, put it down. No accounts, no ads, no network: everything stays on
-the device.
+seconds, put it down. No accounts, no ads, no tracking: scores and settings
+stay on the device. The only network request the app makes is asking GitHub
+whether a newer version exists.
 
 ## Games
 
@@ -10,8 +11,18 @@ the device.
 
 ## Install
 
-Every push to `main` builds a debug APK. Open the latest run under
-**Actions → Build APK** and download the `atpg-debug-apk` artifact.
+Download the APK from the [latest release](https://github.com/SpysyWeeb/all-the-phone-games/releases/latest)
+and open it on your Android phone. When a newer version is released, the menu
+shows a banner linking to it; installing it over the old one keeps your scores.
+
+## Releasing
+
+1. Bump `version` in `package.json` and merge to `main`.
+2. Push a matching tag, e.g. `git tag v0.2.0 && git push origin v0.2.0`.
+
+The Release workflow builds the APK, signs it with the key held in the
+`ATPG_KEYSTORE_BASE64` and `ATPG_KEYSTORE_PASSWORD` repository secrets, and
+publishes it as a GitHub release.
 
 ## Develop
 

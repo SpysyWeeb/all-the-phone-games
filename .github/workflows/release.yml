@@ -1,0 +1,66 @@
+name: Release
+
+# Pushing a tag like v0.1.0 builds a signed APK and publishes a GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches package.json and signing key is configured
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ATPG_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ATPG_KEYSTORE_PASSWORD }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
+            exit 1
+          fi
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Secrets ATPG_KEYSTORE_BASE64 and ATPG_KEYSTORE_PASSWORD must be set"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - run: npm ci
+
+      - name: Build web app and copy it into the Android project
+        run: npm run sync
+
+      - name: Build signed release APK
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ATPG_KEYSTORE_BASE64 }}
+          ATPG_KEYSTORE_PASSWORD: ${{ secrets.ATPG_KEYSTORE_PASSWORD }}
+        run: |
+          export ATPG_KEYSTORE_FILE="$RUNNER_TEMP/atpg.keystore"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$ATPG_KEYSTORE_FILE"
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/ATPG-$VERSION.apk"
+          rm "$ATPG_KEYSTORE_FILE"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "ATPG-$VERSION.apk" \
+            --title "ATPG $VERSION" --generate-notes
