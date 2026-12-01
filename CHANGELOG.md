@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
 
 - Squad Rush: your squad fires in bursts, and the bigger the squad, the longer each burst, so a squad of a hundred or more fills its lane with fire. A small squad's shots are brighter and easier to see too.
 - Squad Rush: shots pass behind the "+1" on the blue pads, so the pads stay readable while you fire up their lane.
