@@ -141,10 +141,51 @@ const WARN_RANGE = 140;
 const WARN_MARKS = 4;
 /** The wave-1 hint shows for at least HINT_MIN s and until the stream first hits a base. */
 const HINT_MIN = 7;
-/** Seconds the wave-2 hint shows. */
-const WAVE2_HINT = 6;
+/** Seconds the later hints show from the start of their wave. */
+const HINT_TIME = 6;
+// Each hint shows only in a wave where what it says can be seen or done: the
+// aim on wave 1, the bite and how to stop it on wave 2, and the rout in the
+// first wave with two or more bases, only while two still stand.
+const HINT_AIM = ["Hold and slide to aim your soldiers", "through a gate and into the base."] as const;
+const HINT_BITE = ["Enemies that reach your line hurt it.", "Aim your soldiers at them to stop them."] as const;
+const HINT_ROUT = ["Break a base while another still stands", "and its enemies in the far half flee."] as const;
 /** At this line health or less the line, its pips and its label pulse red. */
 const LINE_LOW = 3;
+
+// The line's own marks: the deploy tab rides on the line, and the health pips
+// and the "Line h/m" label sit in a row below the tab's lowest edge, so the
+// tab can never cover them wherever the thumb is.
+/** Half the deploy tab's width; the aim stops this far from the edges so the tab stays on screen. */
+const TAB_HALF = 16;
+const TAB_ABOVE = 14;
+const TAB_BELOW = 10;
+/** The pip row and the label are centred this far below the line. */
+const MARKS_Y = 24;
+const LABEL_SIZE = 13;
+const LABEL_FONT = `700 ${LABEL_SIZE}px system-ui, sans-serif`;
+/** Room kept for the label on the right of the pip row. */
+const LABEL_ROOM = 84;
+const PIP_H = 6;
+const PIP_GAP = 4;
+
+/** Where the line's marks sit. Exported for the layout test; the game computes it only when the line's maximum changes. */
+export function lineMarks(width: number, lineY: number, lineMax: number) {
+  return {
+    /** The tab spans aimX - tabHalf to aimX + tabHalf; aimX runs from minAim to maxAim. */
+    tab: { top: lineY - TAB_ABOVE, bottom: lineY + TAB_BELOW, half: TAB_HALF, minAim: TAB_HALF, maxAim: width - TAB_HALF },
+    /** Pip i spans pipX + i * (pipW + pipGap) to that plus pipW, and pipY to pipY + pipH. */
+    pipX: 20,
+    pipY: lineY + MARKS_Y - PIP_H / 2,
+    pipW: Math.min(22, (width - 40 - LABEL_ROOM) / lineMax - PIP_GAP),
+    pipGap: PIP_GAP,
+    pipH: PIP_H,
+    /** Right-aligned at labelRight, vertically centred on labelY, at most labelRoom wide. */
+    labelRight: width - 20,
+    labelY: lineY + MARKS_Y,
+    labelSize: LABEL_SIZE,
+    labelRoom: LABEL_ROOM,
+  };
+}
 
 // Colours (from the game palette). Enemy looks: 0 grunt, 1 tough grunt, 2 brute, 3 just hit.
 const LOOK_FILL = ["#ff6b8b", "#ff6b8b", "#f0567c", "#ffd0da"];
@@ -172,6 +213,8 @@ export interface HoldTheLineView {
   holding: boolean;
   aimX: number;
   hintShown: boolean;
+  /** The hint's two lines joined by a space, or "" when none shows. */
+  hint: string;
   friends: number;
   friendList: { x: number; y: number; used: number }[];
   bases: { id: number; x: number; halfWidth: number; hp: number; maxHp: number; sent: number }[];
@@ -280,10 +323,13 @@ export function createHoldTheLine(env: GameEnv): GameInstance & { peek(): HoldTh
     p.text = text;
   }
 
-  // The "Line h/m" label is rebuilt only when it changes.
+  // The "Line h/m" label is rebuilt only when it changes, and the marks' layout only when the maximum does.
   let lineText = "";
   let lineTextHp = -1;
   let lineTextMax = -1;
+  let marks = lineMarks(width, lineY, lineMax);
+  /** The first wave with two or more bases: the rout hint shows at its start. 0 until there is one. */
+  let routHintWave = 0;
 
   function setUpWave(): void {
     // One base at first, then two, then three. Their health is one budget
@@ -297,6 +343,7 @@ export function createHoldTheLine(env: GameEnv): GameInstance & { peek(): HoldTh
       const jitter = wave === 1 ? 0 : (env.random() * 2 - 1) * room * 0.8;
       bases.push({ id: nextId++, x: slot * (index + 0.5) + jitter, hp, maxHp: hp, spawnIn: 1.4 + index * 0.6, sent: 0, flash: 0, nextBrute: false });
     }
+    if (count >= 2 && routHintWave === 0) routHintWave = wave;
 
     // Each gate stands in front of a base, so a stream sent through it goes
     // on to hit that base. One row on wave 1, two on wave 2, three on waves
@@ -440,7 +487,7 @@ export function createHoldTheLine(env: GameEnv): GameInstance & { peek(): HoldTh
   }
 
   function aim(x: number): void {
-    aimX = Math.max(16, Math.min(width - 16, x));
+    aimX = Math.max(TAB_HALF, Math.min(width - TAB_HALF, x));
   }
 
   /** Drawn size: grunts grow with their health, so a tough one reads as tough. Collision radius is unchanged. */
@@ -460,8 +507,15 @@ export function createHoldTheLine(env: GameEnv): GameInstance & { peek(): HoldTh
     return undefined;
   }
 
-  function hintShown(): boolean {
-    return (wave === 1 && (time < HINT_MIN || !everHit)) || (wave === 2 && waveTime < WAVE2_HINT);
+  /** The hint showing now, if any. Never over the wave-clear beat or the picker. */
+  function hint(): readonly [string, string] | null {
+    if (waiting || clearing > 0) return null;
+    if (wave === 1) return time < HINT_MIN || !everHit ? HINT_AIM : null;
+    if (waveTime >= HINT_TIME) return null;
+    if (wave === 2) return HINT_BITE;
+    // Only while it can still happen: with one base left, breaking it ends the wave instead.
+    if (wave === routHintWave && bases.length >= 2) return HINT_ROUT;
+    return null;
   }
 
   setUpWave();
@@ -481,7 +535,8 @@ export function createHoldTheLine(env: GameEnv): GameInstance & { peek(): HoldTh
       clearing: clearing > 0,
       holding,
       aimX,
-      hintShown: hintShown(),
+      hintShown: hint() !== null,
+      hint: hint()?.join(" ") ?? "",
       friends: friends.length,
       friendList: friends.map(({ x, y, used }) => ({ x, y, used })),
       bases: bases.map(({ id, x, hp, maxHp, sent }) => ({ id, x, halfWidth: baseHalf, hp, maxHp, sent })),
@@ -505,6 +560,14 @@ export function createHoldTheLine(env: GameEnv): GameInstance & { peek(): HoldTh
 
     pointerUp() {
       holding = false;
+    },
+
+    // The shell cancels the touch when it pauses, asks a question or ends the
+    // run. That is not a tap: a touch latched since the last update must not
+    // send a soldier when play resumes.
+    pointerCancel() {
+      holding = false;
+      tapped = false;
     },
 
     update(dt) {
@@ -821,15 +884,23 @@ export function createHoldTheLine(env: GameEnv): GameInstance & { peek(): HoldTh
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
-      // Health pips share the row with the label, which keeps 84 px on the
-      // right; they shrink as Reinforce adds more.
-      const pip = Math.min(22, (width - 40 - 84) / lineMax - 4);
+      // The deploy point on the line. Drawn before the pips and the label,
+      // which sit below its lowest edge, so nothing of theirs is ever under it.
+      const tab = marks.tab;
+      ctx.fillStyle = holding ? "#4cc2ff" : "#2f6f92";
+      ctx.beginPath();
+      ctx.roundRect(aimX - tab.half, tab.top, tab.half * 2, tab.bottom - tab.top, 7);
+      ctx.fill();
+
+      // Health pips share the row with the label, which keeps LABEL_ROOM px
+      // on the right; they shrink as Reinforce adds more.
+      if (lineMax !== lineTextMax) marks = lineMarks(width, lineY, lineMax);
       const pulse = low ? 0.55 + 0.45 * Math.abs(Math.sin(time * 5)) : 1;
       for (let index = 0; index < lineMax; index++) {
         const live = index < lineHp;
         ctx.fillStyle = live ? (low ? "#ff6b8b" : "#7ee787") : "rgba(255,255,255,0.12)";
         ctx.globalAlpha = live ? pulse : 1;
-        ctx.fillRect(20 + index * (pip + 4), lineY + 14, pip, 6);
+        ctx.fillRect(marks.pipX + index * (marks.pipW + marks.pipGap), marks.pipY, marks.pipW, marks.pipH);
       }
       ctx.globalAlpha = 1;
       if (lineHp !== lineTextHp || lineMax !== lineTextMax) {
@@ -838,16 +909,10 @@ export function createHoldTheLine(env: GameEnv): GameInstance & { peek(): HoldTh
         lineText = `Line ${lineHp}/${lineMax}`;
       }
       ctx.fillStyle = low ? "#ff6b8b" : "rgba(255,255,255,0.6)";
-      ctx.font = "700 13px system-ui, sans-serif";
+      ctx.font = LABEL_FONT;
       ctx.textAlign = "right";
-      ctx.fillText(lineText, width - 20, lineY + 17);
+      ctx.fillText(lineText, marks.labelRight, marks.labelY);
       ctx.textAlign = "center";
-
-      // The deploy point on the line.
-      ctx.fillStyle = holding ? "#4cc2ff" : "#2f6f92";
-      ctx.beginPath();
-      ctx.roundRect(aimX - 16, lineY - 14, 32, 24, 7);
-      ctx.fill();
 
       ctx.fillStyle = "rgba(255,255,255,0.7)";
       ctx.font = "700 16px system-ui, sans-serif";
@@ -879,9 +944,9 @@ export function createHoldTheLine(env: GameEnv): GameInstance & { peek(): HoldTh
 
       // Hints: outlined text with no box, in the open ground above the thumb,
       // so the stream stays visible through it.
-      if (hintShown()) {
-        const first = wave === 1 ? "Hold and slide to aim your soldiers" : "Enemies that reach your line hurt it.";
-        const second = wave === 1 ? "through a gate and into the base." : "Break a base and its nearby army flees.";
+      const lines = hint();
+      if (lines) {
+        const [first, second] = lines;
         ctx.font = "700 15px system-ui, sans-serif";
         ctx.lineJoin = "round";
         ctx.lineWidth = 4;

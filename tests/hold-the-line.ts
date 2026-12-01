@@ -3,13 +3,18 @@
 // Plays the game from fixed seeds with scripted players and checks it in four
 // parts:
 // 0. Rules on a quiet field, at three sizes: aim matters, gates multiply,
-//    deploy rate, taps, enemy pace and speed, contact distance.
+//    deploy rate, taps and cancelled touches, enemy pace and speed, contact
+//    distance; and the line's marks (the deploy tab never covers the label or
+//    a pip) at five sizes.
 // 1. Checked runs: every frame of a few full runs is checked against the
 //    invariants (finite numbers, bounded collections, one end) and the rules
 //    that only show up mid-run (health curve, bite, shove, rout, carry-over,
-//    the wave-clear beat, the picker, the score, the canvas-call budget).
+//    the wave-clear beat, the picker, the score, the line's repair after a
+//    wave, which hint shows when, the canvas-call budget).
 // 2. Bands: how long and how well scripted players do, pooled over the three
-//    sizes, plus other frame rates and "always take this card" policies.
+//    sizes, plus other frame rates (144, 120, 30, 20) and "always take this
+//    card" policies. The light runs also check the line's repair, and every
+//    wave started anywhere counts towards the share of x3 gates.
 //    Small balance edits are pinned by the exact rules in part 1; the bands
 //    guard the overall shape.
 // 3. Determinism (drawing must not change a run) and the menu picture.
@@ -18,7 +23,7 @@
 // attack-only < attentive), not as what a player will score.
 // Run with `--report` to print the numbers.
 
-import { createHoldTheLine, holdTheLine, LINE_CAP, reinforceDetail, LINE_MAX, MAX_ENEMIES, MAX_FRIENDS, MAX_PARTICLES } from "../src/games/hold-the-line.ts";
+import { createHoldTheLine, holdTheLine, LINE_CAP, lineMarks, reinforceDetail, LINE_MAX, MAX_ENEMIES, MAX_FRIENDS, MAX_PARTICLES } from "../src/games/hold-the-line.ts";
 import { stagePreview } from "../src/shell/preview.ts";
 import { checker, report, session, STEP, stubContext } from "./support/harness.ts";
 
@@ -32,8 +37,17 @@ function fail(label: string, ok: boolean): void {
 }
 const SIZES = [[360, 640], [390, 844], [430, 930]] as const;
 const WAVE_HP = 130, WAVE_GROWTH = 1.34, GRUNT_SPEED = 46, BRUTE_SPEED = 32, SHOVE = 80, SHOVE_RANGE = 120;
+/** Health the line gets back after each cleared wave, after the pick; Reinforce adds 2 room and 4 health. */
+const LINE_REPAIR = 1, REINFORCE_ROOM = 2, REINFORCE_HEAL = 4;
+/** Gates after the first row of a wave are x3 this often, the rest x2. */
+const X3_SHARE = 0.4;
+/** Hints after wave 1 show for this long from the start of their wave. */
+const HINT_TIME = 6, HINT_MIN = 7;
 const CALL_BUDGET = 2600;
 const basesIn = (wave: number) => (wave < 3 ? 1 : wave < 6 ? 2 : 3);
+/** The first wave with two or more bases: the rout hint belongs there. */
+let firstMulti = 1;
+while (basesIn(firstMulti) < 2) firstMulti += 1;
 const REINFORCE = "Reinforce the line";
 
 // Scripted players. The finger is lifted when the picker opens, as the shell does.
@@ -71,6 +85,28 @@ function checkReinforceText(tag: string, lineMax: number, choices: { title: stri
 // The cap is rarely reached by the bots, so the card's text at the cap is checked directly too.
 for (const max of [LINE_MAX, LINE_CAP - 2, LINE_CAP]) checkReinforceText(`line max ${max}`, max, [{ title: REINFORCE, detail: reinforceDetail(max) }]);
 
+// After a cleared wave and its pick, the line gets LINE_REPAIR back, up to its maximum.
+let repairsChecked = 0, hurtRepairs = 0, cappedRepairs = 0;
+function checkRepair(tag: string, title: string, before: { lineHp: number; lineMax: number }, after: { lineHp: number; lineMax: number }, wave: number): void {
+  const max = title === REINFORCE ? Math.min(LINE_CAP, before.lineMax + REINFORCE_ROOM) : before.lineMax;
+  const healed = title === REINFORCE ? Math.min(max, before.lineHp + REINFORCE_HEAL) : before.lineHp;
+  const want = Math.min(max, healed + LINE_REPAIR);
+  fail(`${tag}: after wave ${wave} and ${title} the line is ${after.lineHp}/${after.lineMax}, expected ${want}/${max}`, after.lineHp === want && after.lineMax === max);
+  repairsChecked += 1;
+  if (healed < max) hurtRepairs += 1; else cappedRepairs += 1;
+}
+
+// Gate factors of every wave the runs start: the first row is always x2, later rows x3 at X3_SHARE.
+let laterGates = 0, laterX3 = 0, firstRowX3 = 0, firstRows = 0;
+const gateWaves = new Set<string>();
+function countGates(key: string, v: View): void {
+  if (gateWaves.has(key)) return;
+  gateWaves.add(key);
+  v.gates.forEach((g, row) => {
+    if (row === 0) { firstRows += 1; firstRowX3 += g.factor === 3 ? 1 : 0; } else { laterGates += 1; laterX3 += g.factor === 3 ? 1 : 0; }
+  });
+}
+
 // A run that is only watched every `reaction` seconds: cheap, for the bands.
 let beatPeeks = 0;
 async function playLight(bot: Bot, size: readonly [number, number], dt: number, seed: number, pick = "random", drawEveryFrame = false): Promise<Outcome> {
@@ -78,13 +114,17 @@ async function playLight(bot: Bot, size: readonly [number, number], dt: number, 
   const run = session(seed, { width: W, height: H });
   const game = createHoldTheLine(run.env);
   let offers = 0;
+  let picked: { title: string; lineHp: number; lineMax: number; wave: number } | null = null;
   run.env.choose = (_p, choices) => {
     offers += 1; run.questions += 1;
     const titles = choices.map((c) => c.title);
     if (game.peek().lineHp <= 5) { lowPickers += 1; fail(`${W}x${H} ${bot}: a line at 5 or less is not offered Reinforce`, titles.includes(REINFORCE)); }
     checkReinforceText(`${W}x${H} ${bot}`, game.peek().stats.lineMax, choices);
     const want = PICKS[pick] ? titles.indexOf(PICKS[pick]!) : -1;
-    return Promise.resolve(want >= 0 ? want : Math.floor(run.answerRandom() * choices.length));
+    const index = want >= 0 ? want : Math.floor(run.answerRandom() * choices.length);
+    const v = game.peek();
+    picked = { title: titles[index]!, lineHp: v.lineHp, lineMax: v.stats.lineMax, wave: v.wave };
+    return Promise.resolve(index);
   };
   let t = 0, finger: number | null = null, wanted: number | null = null, decideIn = 0, asked = 0;
   let hp5: number | null = null, hp7: number | null = null;
@@ -94,6 +134,7 @@ async function playLight(bot: Bot, size: readonly [number, number], dt: number, 
       decideIn = HANDS[bot].reaction;
       const v = game.peek();
       wanted = aimFor(bot, v);
+      if (!v.waiting && !v.clearing) countGates(`${W}x${H} ${dt} ${bot} ${pick} ${seed} ${drawEveryFrame} ${v.wave}`, v);
       if (v.clearing) { beatPeeks += 1; fail(`${W}x${H} ${bot}: enemies left on the field during the wave-clear beat`, v.enemies.length === 0); }
       // From the last time the line fell to 5 (or 7): healing can lift it back above.
       hp5 = v.lineHp > 5 ? null : hp5 ?? t;
@@ -106,13 +147,18 @@ async function playLight(bot: Bot, size: readonly [number, number], dt: number, 
     game.update(dt);
     if (drawEveryFrame) game.render(stubContext);
     t += dt;
-    if (run.questions !== asked) await run.settle();
+    if (run.questions !== asked) {
+      await run.settle();
+      const p = picked as { title: string; lineHp: number; lineMax: number; wave: number } | null;
+      if (p) { const v = game.peek(); checkRepair(`${W}x${H} ${bot}`, p.title, p, { lineHp: v.lineHp, lineMax: v.stats.lineMax }, p.wave); picked = null; }
+    }
   }
   game.render(stubContext);
   return { seconds: t, score: run.score, ended: run.ended, fall5: hp5 === null ? null : t - hp5, fall7: hp7 === null ? null : t - hp7, offers };
 }
 
 // A run checked on every frame.
+let biteHintFrames = 0, routHintFrames = 0, hintFrames = 0;
 let hitsChecked = 0, runnerHits = 0, shovesChecked = 0, lowPickers = 0, spawnsChecked = 0, calls = 0, peakCalls = 0, bitesSeen = 0, bruteBites = 0, beatFrames = 0, routsSeen = 0, keptSeen = 0, carries = 0;
 const counting = new Proxy({}, { get: () => () => { calls += 1; return { addColorStop() {} }; }, set: () => true }) as unknown as CanvasRenderingContext2D;
 async function playChecked(bot: Bot, size: readonly [number, number], dt: number, seed: number): Promise<Outcome> {
@@ -182,8 +228,25 @@ async function playChecked(bot: Bot, size: readonly [number, number], dt: number
     fail(`${tag}: line health rose without a wave clear`, v.lineHp <= last.lineHp || v.wave > last.wave);
     fail(`${tag}: pause note is wrong`, run.ended ? /^Reached wave \d+$/.test(run.note) : /^Wave \d+ · line \d+\/\d+$/.test(run.note));
 
+    // Hints: each says only what can be seen in its wave, for its time, never over the beat or the picker.
+    fail(`${tag}: hintShown disagrees with the hint text`, v.hintShown === (v.hint !== ""));
+    if (v.hint !== "") {
+      hintFrames += 1;
+      fail(`${tag}: a hint shows over the wave-clear beat or the picker`, !v.clearing && !v.waiting);
+      fail(`${tag}: a wave ${v.wave} hint shows after ${v.waveTime.toFixed(2)} s`, v.wave === 1 || v.waveTime < HINT_TIME);
+      fail(`${tag}: the wave-1 hint stays after ${v.time.toFixed(1)} s and a hit on the base`, v.wave !== 1 || v.time < HINT_MIN || v.bases.every((b) => b.hp === b.maxHp));
+      fail(`${tag}: the wave-${v.wave} hint mentions fleeing`, !/flee|fled/i.test(v.hint) || (v.wave === firstMulti && v.bases.length >= 2));
+      fail(`${tag}: the wave-2 hint does not say how to stop enemies`, v.wave !== 2 || /hurt/.test(v.hint) && /stop/.test(v.hint));
+      fail(`${tag}: a hint shows in wave ${v.wave}`, v.wave <= 2 || v.wave === firstMulti);
+    }
+    if (!v.clearing && !v.waiting && v.waveTime < HINT_TIME - 1e-9) {
+      if (v.wave === 2) { biteHintFrames += 1; fail(`${tag}: no wave-2 hint at ${v.waveTime.toFixed(2)} s`, /hurt/.test(v.hint)); }
+      if (v.wave === firstMulti && v.bases.length >= 2) { routHintFrames += 1; fail(`${tag}: no rout hint in wave ${v.wave} at ${v.waveTime.toFixed(2)} s`, /flee/.test(v.hint)); }
+    }
+
     if (v.wave > last.wave) {
       // A new wave: its bases follow the health curve, and carried soldiers have no gate credit.
+      countGates(`checked ${tag} ${v.wave}`, v);
       const total = v.bases.reduce((s, b) => s + b.maxHp, 0);
       const count = basesIn(v.wave);
       fail(`${tag}: wave ${v.wave} base health is ${total}`, total === count * Math.round((WAVE_HP * WAVE_GROWTH ** (v.wave - 1)) / count));
@@ -196,6 +259,7 @@ async function playChecked(bot: Bot, size: readonly [number, number], dt: number
           : p.title === "Wide gates" ? s.gateWidth > b.gateWidth : p.title === "Gate runners" ? s.runners === 1 && b.runners === 0
           : s.lineMax >= b.lineMax && v.lineHp > p.lineHp && (s.lineMax > b.lineMax || p.lineHp < b.lineMax);
         fail(`${tag}: picking ${p.title} changed nothing`, changed);
+        checkRepair(tag, p.title, { lineHp: p.lineHp, lineMax: b.lineMax }, { lineHp: v.lineHp, lineMax: s.lineMax }, p.wave);
         picked = null;
       }
     } else if (!v.waiting && v.time > last.time) {
@@ -348,6 +412,16 @@ for (const size of SIZES) {
     const quick = start(size);
     quick.game.pointerDown?.(20, 0); quick.game.pointerUp?.(20, 0); quick.game.update(STEP); quick.game.update(STEP);
     ck.require(`${tag}: a tap shorter than a frame sent ${quick.game.peek().friends} soldiers`, quick.game.peek().friends === 1);
+    // A touch the shell cancels (pause, question, game over) before the next frame sends nothing on resume.
+    const cancelled = start(size);
+    cancelled.game.pointerDown?.(20, 0); cancelled.game.pointerCancel?.(); cancelled.game.update(STEP); cancelled.game.update(STEP);
+    ck.require(`${tag}: a cancelled touch sent ${cancelled.game.peek().friends} soldiers`, cancelled.game.peek().friends === 0 && !cancelled.game.peek().holding);
+    // A cancel ends a hold too, and the next real tap still sends one.
+    cancelled.game.pointerDown?.(20, 0); steps(cancelled.game, 0.5); cancelled.game.pointerCancel?.();
+    const held = cancelled.game.peek().friends;
+    steps(cancelled.game, 0.5);
+    cancelled.game.pointerDown?.(20, 0); cancelled.game.pointerUp?.(20, 0); cancelled.game.update(STEP);
+    ck.require(`${tag}: after a cancel ${cancelled.game.peek().friends - held} soldiers came instead of one tap's`, cancelled.game.peek().friends === held + 1);
     const tapper = start(size), holder = start(size);
     holder.game.pointerDown?.(20, 0);
     // 3 s, so no soldier has left the top of the field yet.
@@ -394,6 +468,45 @@ for (const size of SIZES) {
   }
 }
 
+// The line's marks: the deploy tab never covers the "Line n/m" label or a
+// health pip, wherever the thumb is, at line maximum 10 and at the cap. The
+// label box is the room kept for it, LABEL_ROOM wide (the browser measures
+// "Line 16/16" at 13 px under that), and 0.65 em above and below its middle.
+type Box = { x0: number; x1: number; y0: number; y1: number };
+const meets = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+for (const size of [[320, 480], ...SIZES, [393, 873], [412, 915]] as const) {
+  const tag = size.join("x");
+  const { lineY } = start(size).game.peek();
+  for (const max of [LINE_MAX, LINE_CAP]) {
+    const m = lineMarks(size[0], lineY, max);
+    const tabs = [m.tab.minAim, m.tab.maxAim].map((x) => ({ x0: x - m.tab.half, x1: x + m.tab.half, y0: m.tab.top, y1: m.tab.bottom }));
+    const label = { x0: m.labelRight - m.labelRoom, x1: m.labelRight, y0: m.labelY - 0.65 * m.labelSize, y1: m.labelY + 0.65 * m.labelSize };
+    const pips = Array.from({ length: max }, (_, i) => ({ x0: m.pipX + i * (m.pipW + m.pipGap), x1: m.pipX + i * (m.pipW + m.pipGap) + m.pipW, y0: m.pipY, y1: m.pipY + m.pipH }));
+    ck.require(`${tag} line ${max}: the deploy tab meets the label or a pip`, tabs.every((t) => !meets(t, label) && pips.every((p) => !meets(t, p))));
+    ck.require(`${tag} line ${max}: the pips meet the label or each other, or are too small`, m.pipW >= 6 && pips.every((p, i) => !meets(p, label) && (i === 0 || p.x0 >= pips[i - 1]!.x1)));
+    ck.require(`${tag} line ${max}: the label is smaller than 13 px or off screen`, m.labelSize >= 13 && label.y1 < size[1] && label.x0 >= 0 && m.tab.minAim - m.tab.half >= 0 && m.tab.maxAim + m.tab.half <= size[0]);
+  }
+  // The game draws them where lineMarks says, the tab first, with the thumb at either edge.
+  for (const x of [0, size[0]]) {
+    const { game } = start(size);
+    game.pointerDown?.(x, 0); game.update(STEP);
+    const drawn: { name: string; args: unknown[]; font: string }[] = [];
+    let font = "";
+    const rec = new Proxy({}, {
+      get: (_t, name) => (...args: unknown[]) => { drawn.push({ name: String(name), args, font }); return { addColorStop() {} }; },
+      set: (_t, name, value) => { if (name === "font") font = String(value); return true; },
+    }) as unknown as CanvasRenderingContext2D;
+    game.render(rec);
+    const m = lineMarks(size[0], lineY, LINE_MAX), aim = game.peek().aimX;
+    const tab = drawn.findIndex((d) => d.name === "roundRect" && d.args[0] === aim - m.tab.half && d.args[1] === m.tab.top && d.args[2] === 2 * m.tab.half && d.args[3] === m.tab.bottom - m.tab.top);
+    const text = drawn.findIndex((d) => d.name === "fillText" && /^Line \d+\/\d+$/.test(String(d.args[0])));
+    const pipsAt = drawn.filter((d) => d.name === "fillRect" && d.args[1] === m.pipY && d.args[2] === m.pipW && d.args[3] === m.pipH);
+    ck.require(`${tag} thumb at ${x}: the tab, label and pips are not drawn where lineMarks says, tab first`, tab >= 0 && text > tab
+      && drawn[text]!.args[1] === m.labelRight && drawn[text]!.args[2] === m.labelY && drawn[text]!.font.startsWith(`700 ${m.labelSize}px`)
+      && pipsAt.length === LINE_MAX && drawn.indexOf(pipsAt[0]!) > tab);
+  }
+}
+
 // The wave-1 hint stays until the stream first reaches a base, however long that takes.
 {
   const { game } = start(SIZES[1]);
@@ -419,6 +532,8 @@ ck.require(`shoves checked ${shovesChecked}`, shovesChecked >= 100);
 ck.require(`base hits checked ${hitsChecked}, by gate runners ${runnerHits}`, hitsChecked >= 2000 && runnerHits >= 50);
 ck.require(`enemy sends checked against their pace: ${spawnsChecked}`, spawnsChecked >= 500);
 ck.require(`a frame drew ${peakCalls} canvas calls (budget ${CALL_BUDGET})`, peakCalls <= CALL_BUDGET);
+ck.require(`hint frames checked ${hintFrames}: wave-2 ${biteHintFrames}, rout ${routHintFrames}`, biteHintFrames >= 1500 && routHintFrames >= 1500);
+if (report) console.log(`checked runs: hint frames ${hintFrames} (wave-2 ${biteHintFrames}, rout ${routHintFrames})`);
 if (report) console.log(`checked runs: base hits checked ${hitsChecked} (gate runners ${runnerHits}), shoves checked ${shovesChecked}, sends checked ${spawnsChecked}, bites ${bitesSeen} (brute ${bruteBites}), routs ${routsSeen}, kept ${keptSeen}, carries ${carries}, beat frames ${beatFrames}, peak canvas calls ${peakCalls}`);
 
 // 2. Bands, pooled over the three sizes.
@@ -453,7 +568,7 @@ ck.between("attentive: line <=5 to the end (s, median)", median(f5), 6, 16);
 ck.require("attentive: a last stand longer than 45 s", f5.every((x) => x <= 45));
 // Frame rates, at 390x844.
 const at60 = attentive.slice(SEEDS, 2 * SEEDS);
-for (const dt of [1 / 30, 1 / 20]) {
+for (const dt of [1 / 144, 1 / 120, 1 / 30, 1 / 20]) {
   const fps = Math.round(1 / dt);
   const runs = await pooled("attentive", "random", 8, [SIZES[1]], dt);
   const still = await pooled("idle", "random", 1, [SIZES[1]], dt);
@@ -463,16 +578,25 @@ for (const dt of [1 / 30, 1 / 20]) {
 }
 // Upgrade policies, at 390x844: no card is a trap, none is the answer.
 const byPick: Record<string, number> = {};
-for (const pick of Object.keys(PICKS)) byPick[pick] = mean((await pooled("attentive", pick, 10, [SIZES[1]])).map((o) => o.score));
+// Random picks at 390x844 are the attentive runs above (seeds 1-10), so they are reused, not replayed.
+for (const pick of Object.keys(PICKS)) byPick[pick] = mean((pick === "random" ? at60.slice(0, 10) : await pooled("attentive", pick, 10, [SIZES[1]])).map((o) => o.score));
 if (report) console.log("always prefer (mean score): " + Object.entries(byPick).map(([k, s]) => `${k} ${s.toFixed(1)}`).join(", "));
 for (const [pick, score] of Object.entries(byPick)) ck.between(`always taking ${pick}, as a share of random picks`, score / byPick.random!, 0.65, 1.35);
 
 // 3. Same seed, same run, drawn every frame or not; and the menu picture.
-const a = await playLight("attentive", SIZES[1], STEP, 5);
+const a = at60[4]!; // seed 5 at 390x844, not drawn
 const b = await playLight("attentive", SIZES[1], STEP, 5, "random", true);
 ck.require("drawing changes how a seeded run plays", a.seconds === b.seconds && a.score === b.score);
 if (report) console.log(`light runs: wave-clear beat peeks checked ${beatPeeks}`);
 ck.require(`wave-clear beat peeks checked ${beatPeeks}`, beatPeeks >= 500);
+if (report) console.log(`line repairs checked ${repairsChecked} (hurt ${hurtRepairs}, at the max ${cappedRepairs})`);
+ck.require(`line repairs checked ${repairsChecked} (hurt ${hurtRepairs}, at the max ${cappedRepairs})`, hurtRepairs >= 100 && cappedRepairs >= 100);
+// Gates, over every wave all the runs above started.
+const x3 = laterX3 / Math.max(1, laterGates);
+if (report) console.log(`gates: ${gateWaves.size} waves, first rows ${firstRows} (x3 ${firstRowX3}), later rows ${laterGates}, x3 share ${x3.toFixed(3)} (rule ${X3_SHARE})`);
+ck.require(`a first-row gate was x3 (${firstRowX3} of ${firstRows})`, firstRows >= 1000 && firstRowX3 === 0);
+// About 3000 gates: one standard deviation of the share is about 0.009, so 0.04 either side is over four.
+ck.between(`share of x3 gates after the first row (${laterGates} gates)`, x3, +(X3_SHARE - 0.04).toFixed(2), +(X3_SHARE + 0.04).toFixed(2));
 const { instance, over } = stagePreview(holdTheLine);
 const pv = (instance as ReturnType<typeof createHoldTheLine>).peek();
 ck.require("the preview ends the run", !over);

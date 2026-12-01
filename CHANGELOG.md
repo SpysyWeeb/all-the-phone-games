@@ -8,8 +8,8 @@
 - Hold the Line: breaking a base while another still stands makes the enemies it sent in its half of the field flee.
 - Hold the Line: enemies are bigger and outlined, tougher ones have a light rim, a base flashes yellow before it sends a big one, and red marks on your line show what is about to reach it. The line pulses red when it is down to 3.
 - Hold the Line: gates light up as soldiers pass, enemies pop, broken bases burst, and the screen jolts when your line is hit.
-- Hold the Line: the first-run hint now sits above your thumb and stays until your soldiers reach the base, and a faint lane shows where they will go. It turns green when it leads into a base. Wave 2 tells you about enemies and the line.
-- Hold the Line: a quick tap now sends a soldier. The "Line" label no longer runs into the health bar on narrow phones, gates no longer overlap on short screens, and the upgrade screen offers three cards.
+- Hold the Line: the first-run hint now sits above your thumb and stays until your soldiers reach the base, and a faint lane shows where they will go. It turns green when it leads into a base. Wave 2 tells you that enemies hurt your line and that your soldiers stop them, and the first wave with two bases tells you what breaking one of them does.
+- Hold the Line: a quick tap now sends a soldier, and a touch cut short by the pause button no longer sends one when you carry on. The "Line" label no longer runs into the health bar on narrow phones or hides under your deploy point at the edge of the screen, gates no longer overlap on short screens, and the upgrade screen offers three cards.
 - Hold the Line: scores still count bases destroyed, and each wave has as many bases as before, but runs tend to go a wave or two further (typical scores rise by about half), so your best is easier to beat.
 
 ## 0.3.2
