@@ -195,3 +195,60 @@ export function drawBox(
   ctx.fillRect(fl, frontTop, fr - fl, frontBottom - frontTop);
   return [(fl + fr) / 2, (frontTop + frontBottom) / 2, sFront];
 }
+
+// ---- Additions for Squad Rush's three-lane field. These only add to the
+// current path or fill one shape each, so a caller can batch many same-colour
+// shapes into one fill. None of the helpers above changed.
+
+/** A flat strip of ground from x0 to x1 across and y0 to y1 in depth, filled in one call. */
+export function drawStrip(ctx: Ctx, view: View, x0: number, x1: number, y0: number, y1: number, fill: string): void {
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.moveTo(view.x(x0, y0), view.y(y0));
+  ctx.lineTo(view.x(x1, y0), view.y(y0));
+  ctx.lineTo(view.x(x1, y1), view.y(y1));
+  ctx.lineTo(view.x(x0, y1), view.y(y1));
+  ctx.closePath();
+  ctx.fill();
+}
+
+/**
+ * Adds a flat tile lying on the ground (x..x+w, y..y+d) to the current path, raised `h` pixels at scale 1. The
+ * outline is left open: it is for fills, which close every outline themselves (one call fewer per tile).
+ */
+export function tracePlate(ctx: Ctx, view: View, x: number, y: number, w: number, d: number, h = 0): void {
+  const back = view.scale(y);
+  const front = view.scale(y + d);
+  ctx.moveTo(view.x(x, y), view.y(y) - h * back);
+  ctx.lineTo(view.x(x + w, y), view.y(y) - h * back);
+  ctx.lineTo(view.x(x + w, y + d), view.y(y + d) - h * front);
+  ctx.lineTo(view.x(x, y + d), view.y(y + d) - h * front);
+}
+
+/** Adds an enemy-style diamond standing at (x, y) to the current path, with no shadow. Open outline, for fills (as tracePlate). */
+export function traceDiamond(ctx: Ctx, view: View, x: number, y: number, r: number, minR = 0): void {
+  const size = Math.max(minR, r * view.scale(y));
+  const sx = view.x(x, y);
+  const cy = view.y(y) - size * 0.95;
+  ctx.moveTo(sx, cy - size * 1.15);
+  ctx.lineTo(sx + size * 1.05, cy);
+  ctx.lineTo(sx, cy + size * 1.15);
+  ctx.lineTo(sx - size * 1.05, cy);
+}
+
+/** Adds a player-style round unit standing at (x, y) to the current path, with no shadow. */
+export function traceBall(ctx: Ctx, view: View, x: number, y: number, r: number, minR = 0): void {
+  const size = Math.max(minR, r * view.scale(y));
+  const sx = view.x(x, y);
+  const sy = view.y(y) - size * 0.85;
+  ctx.moveTo(sx + size, sy);
+  ctx.arc(sx, sy, size, 0, Math.PI * 2);
+}
+
+/** A rounded label backing in screen pixels, centred on (cx, cy). */
+export function drawPill(ctx: Ctx, cx: number, cy: number, w: number, h: number, fill: string): void {
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.roundRect(cx - w / 2, cy - h / 2, w, h, h / 2);
+  ctx.fill();
+}

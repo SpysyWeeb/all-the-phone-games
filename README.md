@@ -9,7 +9,7 @@ whether a newer version exists.
 
 - **Stack Tower** — tap to drop each block; whatever hangs over the edge is cut off, and perfect drops in a row win some back.
 - **Lane Dodger** — slide your thumb between three lanes as obstacles come faster and faster, and now and then the gap jumps right across the road.
-- **Squad Rush** — drag a squad that fires by itself; gates add soldiers and gold blocks hold upgrades.
+- **Squad Rush** — three lanes that swap jobs about every 40 seconds: stand on the blue pads to grow, break gold boxes for stronger shots, and keep the crowd off your line.
 - **Hold the Line** — send soldiers through multiplier gates to break the enemy bases before your line gives way.
 
 ## Install
@@ -68,14 +68,32 @@ after release.
 
 ## Testing
 
-`npm test` plays Squad Rush and Hold the Line headlessly with scripted players
-from fixed seeds, and fails if how long they last drifts outside the intended
-range. Run `node --experimental-strip-types tests/squad-rush.ts --report` or
-`node --experimental-strip-types tests/hold-the-line.ts --report` to see the
-numbers when tuning.
+`npm test` runs every test file in `tests/`:
 
-It also plays every game's `preview` script and fails if one ends the run or
-draws nothing, since a change to a game's rules can quietly break its tile.
+- `tests/squad-rush.ts` plays Squad Rush headlessly with scripted players from
+  fixed seeds and fails if how long they last drifts outside the intended
+  bands, including players who look away for ten seconds early in a run. It
+  also checks that the same seed gives every player the same world, that a
+  pad counts only after the squad has stood in its lane for a moment, that
+  no frame or second takes more than a set share of the squad, that box
+  prices follow their curve, that a squad resting on a lane boundary does
+  not flicker between lanes, that a cancelled touch never moves the squad,
+  that the score adds up on the released game's scale, that each weapon
+  level adds the damage it should and a vault-first player reaches the top
+  one, that the squad stops at 300, that the menu picture shows no hint
+  line, and that random fingers at several screen sizes and step sizes never break
+  the game (no runaway numbers, no full pools, nothing jumping between lanes,
+  every run ends).
+- `tests/hold-the-line.ts` does the same balance check for Hold the Line.
+- `tests/stack-tower.ts` and `tests/lane-dodger.ts` check those two games in
+  the same way.
+- `tests/previews.ts` plays every game's `preview` script and fails if one
+  ends the run or draws nothing, since a change to a game's rules can quietly
+  break its tile.
+
+To see the numbers when tuning, run
+`node --experimental-strip-types --no-warnings tests/squad-rush.ts --report`
+(the full band table); the other games' test files take `--report` too.
 
 `npm test` runs every file directly in `tests/`; shared helpers live in
 `tests/support/`. The build runs the tests on every push.

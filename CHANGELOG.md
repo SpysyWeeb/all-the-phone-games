@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Squad Rush is rebuilt around three lanes: one adds soldiers, one holds gold boxes, one sends a crowd at you. Stand in a lane to collect from it or shoot up it.
+- Squad Rush: the lanes swap jobs about every 40 seconds. A white line rolls down the road to show the change, and whatever is already on the road keeps coming.
+- Squad Rush: the crowd is drawn as one big mass with its size on its front. If it reaches your line, each one that gets through takes a soldier, wherever you are.
+- Squad Rush: small gold crates show the upgrade inside; the big vault shows your next weapon level and has a green gate full of extra soldiers behind it. A box that rolls into your squad unbroken takes soldiers, never more than about a sixth of them.
+- Squad Rush: the boss is now the Colossus, a big pink diamond that walks down the crowd's lane. When it reaches your line it locks onto your squad, and the two of you trade losses until one side is gone. Thin the crowd in front of it, then shoot it on the way in to keep the race short.
+- Squad Rush: your shots change colour, thickness and length as your weapon levels up.
+- Squad Rush: a red number under your squad shows how many soldiers you are losing each second. For the first five minutes (longer than any normal run), a squad never loses more than five soldiers or a twentieth of itself (whichever is more) in any one second, so the end of a run is a slide you can see coming.
+- Squad Rush starts gently: the first crowd takes about 20 seconds to reach your line and the first Colossus comes at 25 seconds. Until the lanes first swap (36 seconds in), every other blue pad is trampled while the crowd stands at your line, and the pads dim, so shooting the crowd back matters from the start.
+- Your best Squad Rush score still counts: points are still earned for what you shoot down, so a good new run beats a typical old best.
+
 ## 0.3.3
 
 - Hold the Line: when an enemy reaches your line it still does its damage, but the line throws the others back, so your last few points of health are a fight instead of a blink.
