@@ -70,8 +70,9 @@ after release.
 
 `npm test` plays Squad Rush and Hold the Line headlessly with scripted players
 from fixed seeds, and fails if how long they last drifts outside the intended
-range. Run `node --experimental-strip-types tests/balance.ts --report` to see
-the numbers when tuning.
+range. Run `node --experimental-strip-types tests/squad-rush.ts --report` or
+`node --experimental-strip-types tests/hold-the-line.ts --report` to see the
+numbers when tuning.
 
 It also plays every game's `preview` script and fails if one ends the run or
 draws nothing, since a change to a game's rules can quietly break its tile.

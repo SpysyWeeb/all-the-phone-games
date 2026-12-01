@@ -53,6 +53,12 @@ export interface Session {
    * it lets the game's answer handler run before the next step.
    */
   settle(): Promise<void>;
+  /**
+   * The seeded source (seed + 9999) the session answers questions from. A
+   * scripted player that needs randomness shares it, so its draws and the
+   * answers come from one sequence.
+   */
+  answerRandom: () => number;
 }
 
 /**
@@ -101,8 +107,106 @@ export function session(
       pending = false;
       await new Promise((resolve) => setTimeout(resolve, 0));
     },
+    answerRandom,
   };
   return run;
+}
+
+/** How one scripted run ended. */
+export interface ScriptedResult {
+  seconds: number;
+  score: number;
+  note: string;
+}
+
+/** A scripted player: given what it can see, where it wants its finger (or null to lift). */
+export type FingerPolicy<View> = (view: View, random: () => number) => number | null;
+
+/** A game run that a scripted player can watch through `peek`. */
+export interface Peekable<View> {
+  update(dt: number): void;
+  render(ctx: CanvasRenderingContext2D): void;
+  pointerDown?(x: number, y: number): void;
+  pointerMove?(x: number, y: number): void;
+  pointerUp?(x: number, y: number): void;
+  peek(): View;
+}
+
+/** How a scripted player plays: seconds between decisions, finger speed in px/s, and the longest run. */
+export interface FingerOptions {
+  reaction: number;
+  speed: number;
+  limit: number;
+}
+
+/**
+ * Plays one run from `seed` with a scripted finger that only moves sideways
+ * (at y = 0). Every `reaction` seconds the policy picks where the finger
+ * should be; the finger then moves there at most `speed` px/s. A new touch
+ * starts at the middle of the screen. The run stops when the game ends or at
+ * `limit` seconds, and is then drawn once, since drawing must not throw at
+ * any point a run can end in.
+ */
+export async function playScripted<View>(
+  create: (env: GameEnv) => Peekable<View>,
+  policy: FingerPolicy<View>,
+  seed: number,
+  options: FingerOptions,
+): Promise<ScriptedResult> {
+  const run = session(seed);
+  const game = create(run.env);
+  const width = run.env.width;
+  let seconds = 0;
+  let finger: number | null = null;
+  let wanted: number | null = null;
+  let decideIn = 0;
+  while (!run.ended && seconds < options.limit) {
+    decideIn -= STEP;
+    if (decideIn <= 0) {
+      decideIn = options.reaction;
+      wanted = policy(game.peek(), run.answerRandom);
+    }
+    if (wanted === null) {
+      if (finger !== null) game.pointerUp?.(finger, 0);
+      finger = null;
+    } else if (finger === null) {
+      finger = width / 2;
+      game.pointerDown?.(finger, 0);
+    } else {
+      const move = Math.max(-options.speed * STEP, Math.min(options.speed * STEP, wanted - finger));
+      finger += move;
+      game.pointerMove?.(finger, 0);
+    }
+    game.update(STEP);
+    seconds += STEP;
+    await run.settle();
+  }
+  game.render(stubContext);
+  return { seconds, score: run.score, note: run.note };
+}
+
+/**
+ * Plays `runs` scripted runs from seeds 1..runs and, with `--report`, prints
+ * one line: median seconds (lowest-highest), median score, and the first
+ * run's note. Returns the time spread and the median score.
+ */
+export async function measureScripted<View>(
+  label: string,
+  create: (env: GameEnv) => Peekable<View>,
+  policy: FingerPolicy<View>,
+  options: FingerOptions,
+  runs: number,
+): Promise<{ median: number; low: number; high: number; score: number }> {
+  const results: ScriptedResult[] = [];
+  for (let seed = 1; seed <= runs; seed++) results.push(await playScripted(create, policy, seed, options));
+  const times = spread(results.map((result) => result.seconds));
+  const score = spread(results.map((result) => result.score)).median;
+  if (report) {
+    console.log(
+      `${label.padEnd(28)} ${times.median.toFixed(0).padStart(4)}s (${times.low.toFixed(0)}-${times.high.toFixed(0)})  score ${score}  e.g. ${results[0]!.note}`,
+    );
+  }
+  return { ...times, score };
 }
 
 /** The middle, lowest and highest of a list of numbers. */
