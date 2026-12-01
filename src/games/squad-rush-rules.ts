@@ -23,7 +23,10 @@ export const FAR_SCALE = 0.42;
 export const TRAVEL = 5.5;
 /** A squad on a lane boundary changes lane only this far (a fraction of a lane's width) past it. */
 export const LANE_HYST = 0.06;
-/** Lane floors and fed crowds start this far behind the far end (a fraction of FIELD), off the top of the screen. */
+/**
+ * Lane floors and fed crowds start this far behind the far end (a fraction of FIELD). That is still on screen, just
+ * under the top bar (about 9 px down at 390x844, 43 px at 320x480): the floors end there, not past the screen's top.
+ */
 export const FAR_BEHIND = 0.35;
 
 // ---- Stretches: the three roles are dealt to the lanes again on a fixed clock.

@@ -175,8 +175,9 @@ interface Colossus {
 interface Tracer {
   live: boolean;
   x: number;
+  /** World y of its head; its tail is burstLength() behind (nearer the squad). */
   y: number;
-  /** World y where it disappears: just short of its target. */
+  /** World y where its rounds disappear, just short of its target; the tracer is gone once its tail gets there. */
   stop: number;
 }
 
@@ -286,7 +287,7 @@ export function createSquadRush(env: GameEnv, test: SquadRushTest = {}): GameIns
   const edges: [number, number, number, number] = [0, width / 3, (2 * width) / 3, width];
   const laneW = width / 3;
   const hyst = laneW * LANE_HYST;
-  /** Where lane floors and fed crowds start, beyond the top of the screen. */
+  /** Where lane floors and fed crowds start: beyond the far end, near the top of the screen (rules: FAR_BEHIND). */
   const far = -field * FAR_BEHIND;
   const mid = (lane: number) => (lane + 0.5) * laneW;
 
@@ -373,7 +374,9 @@ export function createSquadRush(env: GameEnv, test: SquadRushTest = {}): GameIns
   {
     const recruit = roles.indexOf("recruit");
     let index = 0;
-    for (let y = field - field * PAD_GAP; y > 0 && index < PADS; y -= field * PAD_GAP) {
+    // Where the conveyor's pads already are: one at the far end (y = 0) and one every PAD_GAP nearer, so that the
+    // first one spawned (at y = 0 once this one has rolled one PAD_GAP) keeps the spacing even from the first frame.
+    for (let y = 0; y < field && index < PADS; y += field * PAD_GAP) {
       const pad = pads[index++]!;
       pad.live = true;
       pad.lane = recruit;
@@ -404,6 +407,10 @@ export function createSquadRush(env: GameEnv, test: SquadRushTest = {}): GameIns
   }
   function itemSpeed(): number {
     return ground * ITEM_SPEED;
+  }
+  /** World length of a tracer, tail to head: a burst's rounds, look.BURST_ROUND of the shot's length each, spaced look.BURST_SPACING of it apart. Drawing only. */
+  function burstLength(): number {
+    return look.SHOT_LOOK[level - 1]!.length * (look.BURST_ROUND + (look.burstRounds(units) - 1) * look.BURST_SPACING);
   }
   function place(item: Item, kind: Item["kind"], where: number, y: number, hp: number, reward: Reward, value: number): void {
     item.live = true;
@@ -725,7 +732,8 @@ export function createSquadRush(env: GameEnv, test: SquadRushTest = {}): GameIns
       if (pad) {
         pad.live = true;
         pad.lane = roles.indexOf("recruit");
-        pad.y = padDue;
+        // It passed y = 0 padDue ago; step 4 below moves it by this frame's ground step, so it ends the frame there.
+        pad.y = padDue - ground * dt;
       }
     }
     itemIn -= dt;
@@ -906,7 +914,8 @@ export function createSquadRush(env: GameEnv, test: SquadRushTest = {}): GameIns
     else targetIn(lane);
     const stop = boss && boss.locked ? field * look.TRACER_STOP_RACE : aimKind > AIM_NONE ? Math.min(aimY, field * look.TRACER_STOP_NEAR) - field * look.TRACER_STOP_SHORT : far;
     // More soldiers (and faster fire) fire more shots, each from one soldier's place in the squad, up to
-    // TRACER_RATE_MAX a second in all, so a big, fast-firing squad does not cost more to draw.
+    // TRACER_RATE_MAX a second in all, so a big, fast-firing squad does not cost more to draw; beyond that the squad
+    // shows its size in longer bursts (look.burstRounds), which cost no more lines.
     tracerDue += Math.min(look.TRACER_RATE_MAX, (look.TRACER_RATE_BASE + units * look.TRACER_RATE_PER_SOLDIER) * rateMult) * dt;
     const shown = Math.min(units, look.SHOWN_SOLDIERS);
     const spread = (reach - 4) / Math.sqrt(Math.max(1, shown));
@@ -932,11 +941,13 @@ export function createSquadRush(env: GameEnv, test: SquadRushTest = {}): GameIns
       free.y = squadY - 8 + Math.sin(post * 2.4) * spread * Math.sqrt(post) * 0.6;
       free.stop = stop;
     }
+    // A burst's rounds vanish one by one at its stop; it is gone when its tail gets there.
+    const burst = burstLength();
     for (let at = 0; at < tracers.length; at++) {
       const tracer = tracers[at]!;
       if (!tracer.live) continue;
       tracer.y -= look.TRACER_SPEED * dt;
-      if (tracer.y <= tracer.stop) tracer.live = false;
+      if (tracer.y + burst <= tracer.stop) tracer.live = false;
     }
     for (let at = 0; at < shards.length; at++) {
       const piece = shards[at]!;
@@ -958,6 +969,31 @@ export function createSquadRush(env: GameEnv, test: SquadRushTest = {}): GameIns
   }
 
   // ---- Drawing.
+
+  /** A burst's dash pattern in screen px, refilled each frame (setLineDash copies it), and the scale it is drawn at: three quarters of the way down the road. */
+  const burstDash = [0, 0];
+  const dashScale = view.scale(field * 0.75);
+  /** Where padLabel() puts a pad's "+1": its centre on screen and its font size in px. */
+  let padLabelX = 0;
+  let padLabelY = 0;
+  let padLabelPx = 0;
+  function padLabel(pad: Pad, padDepth: number): void {
+    const s = view.scale(pad.y);
+    padLabelX = view.x(mid(pad.lane), pad.y - padDepth / 2);
+    padLabelY = view.y(pad.y - padDepth / 2) - 4 * s;
+    padLabelPx = Math.min(look.FONT_MAX, Math.max(look.FONT_MIN, Math.round(16 * s)));
+  }
+  /** Where gateLabel() puts a released gate's "+N": at drawGate's banner centre for a gate GATE_TALL tall, and its font size. */
+  let gateLabelX = 0;
+  let gateLabelY = 0;
+  let gateLabelPx = 0;
+  function gateLabel(item: Item): void {
+    const s = view.scale(item.y);
+    const tall = look.GATE_TALL * s;
+    gateLabelX = view.x(mid(item.lane), item.y);
+    gateLabelY = view.y(item.y) - tall + (tall * 0.58) / 2 + 1;
+    gateLabelPx = Math.min(look.FONT_MAX, Math.max(look.FONT_MIN, Math.round(20 * s)));
+  }
 
   const labelKey = new Float64Array(LABELS).fill(NaN);
   const labelText: string[] = new Array<string>(LABELS).fill("");
@@ -1065,10 +1101,17 @@ export function createSquadRush(env: GameEnv, test: SquadRushTest = {}): GameIns
     const padInset = laneW * look.PAD_INSET;
     ctx.fillStyle = trampling ? look.PAD_TOP_TRAMPLED : look.PAD_TOP;
     ctx.beginPath();
+    labelBoxCount = 0;
     for (let at = 0; at < pads.length; at++) {
       const pad = pads[at]!;
-      if (pad.live) tracePlate(ctx, view, pad.lane * laneW + padInset, pad.y - padDepth, padW, padDepth, look.PAD_RAISE);
+      if (!pad.live) continue;
+      tracePlate(ctx, view, pad.lane * laneW + padInset, pad.y - padDepth, padW, padDepth, look.PAD_RAISE);
+      // Its "+1" is drawn later, over the squad; note where, for the Colossus's bar.
+      if (pad.y < padDepth) continue;
+      padLabel(pad, padDepth);
+      noteLabel(padLabelX, padLabelX, padLabelY - padLabelPx * 0.45, padLabelY + padLabelPx * 0.45, padLabelPx * 0.6);
     }
+    padLabelCount = labelBoxCount;
     ctx.fill();
     ctx.fillStyle = trampling ? look.PAD_EDGE_TRAMPLED : look.PAD_EDGE;
     ctx.beginPath();
@@ -1088,6 +1131,10 @@ export function createSquadRush(env: GameEnv, test: SquadRushTest = {}): GameIns
       if (!item.live || item.kind !== "gate") continue;
       const w = laneW * look.GATE_WIDE;
       drawGate(ctx, view, mid(item.lane) - w / 2, item.y, w, look.GATE_TALL, look.GATE_FILL, look.GREEN);
+      // Its number is drawn later, over the squad (gateLabel below); note where, for the Colossus's bar.
+      if (item.y < 0) continue;
+      gateLabel(item);
+      noteLabel(gateLabelX, gateLabelX, gateLabelY - gateLabelPx * 0.45, gateLabelY + gateLabelPx * 0.45, label(LABEL_GATE + item.slot, item.value).length * gateLabelPx * 0.31);
     }
 
     // Crowd figures: all back rows in one fill, all front rows in another.
@@ -1104,21 +1151,51 @@ export function createSquadRush(env: GameEnv, test: SquadRushTest = {}): GameIns
       if (!boss.locked) drawColossusBar(ctx);
     }
 
-    // Tracers in the current weapon's look: halo pass (levels 3-5), then core pass, one path each.
+    // Tracers in the current weapon's look: halo pass (levels 3-5), then core pass, one path each. Each is drawn from
+    // its tail to its head (cut at its stop), so a burst's dash pattern travels with it and its rounds vanish one by
+    // one at the stop. They are drawn only above the squad's middle row (where its middle soldier fires from), so a
+    // burst comes out of the squad and never trails behind it; and the "+1" of every pad in a lane with shots in it is
+    // cut out of that area, so the shots pass under the pad labels and never cover them.
     const shot = look.SHOT_LOOK[level - 1]!;
     const extra = look.HEAVIER_WIDTH * Math.min(look.HEAVIER_SHOWN, powerTaken);
-    for (let pass = shot.haloWidth > 0 ? 0 : 1; pass < 2; pass++) {
-      ctx.strokeStyle = pass === 0 ? shot.halo : shot.core;
-      ctx.lineWidth = pass === 0 ? shot.haloWidth + extra : shot.width + extra;
+    const burst = burstLength();
+    let shotLanes = 0;
+    for (let at = 0; at < tracers.length; at++) {
+      const tracer = tracers[at]!;
+      if (tracer.live) shotLanes |= 1 << laneOf(tracer.x);
+    }
+    if (shotLanes > 0) {
+      ctx.save();
       ctx.beginPath();
-      for (let at = 0; at < tracers.length; at++) {
-        const tracer = tracers[at]!;
-        if (!tracer.live) continue;
-        const s = view.scale(tracer.y);
-        ctx.moveTo(view.x(tracer.x, tracer.y), view.y(tracer.y) - 8 * s);
-        ctx.lineTo(view.x(tracer.x, tracer.y + shot.length), view.y(tracer.y + shot.length) - 8 * s);
+      ctx.rect(0, 0, width, view.y(squadY) - 8);
+      for (let at = 0; at < pads.length; at++) {
+        const pad = pads[at]!;
+        if (!pad.live || pad.y < padDepth || !(shotLanes & (1 << pad.lane))) continue;
+        padLabel(pad, padDepth);
+        const halfW = padLabelPx * 0.6 + look.PAD_LABEL_CLEAR;
+        const halfH = padLabelPx * 0.45 + look.PAD_LABEL_CLEAR;
+        ctx.rect(padLabelX - halfW, padLabelY - halfH, 2 * halfW, 2 * halfH);
       }
-      ctx.stroke();
+      ctx.clip("evenodd");
+      burstDash[0] = shot.length * look.BURST_ROUND * dashScale;
+      burstDash[1] = shot.length * (look.BURST_SPACING - look.BURST_ROUND) * dashScale;
+      ctx.setLineDash(burstDash);
+      for (let pass = shot.haloWidth > 0 ? 0 : 1; pass < 2; pass++) {
+        ctx.strokeStyle = pass === 0 ? shot.halo : shot.core;
+        ctx.lineWidth = pass === 0 ? shot.haloWidth + extra : shot.width + extra;
+        ctx.beginPath();
+        for (let at = 0; at < tracers.length; at++) {
+          const tracer = tracers[at]!;
+          if (!tracer.live) continue;
+          const tail = tracer.y + burst;
+          const head = Math.max(tracer.y, tracer.stop);
+          ctx.moveTo(view.x(tracer.x, tail), view.y(tail) - 8 * view.scale(tail));
+          ctx.lineTo(view.x(tracer.x, head), view.y(head) - 8 * view.scale(head));
+        }
+        ctx.stroke();
+      }
+      // Restoring drops the clip and the dash pattern together.
+      ctx.restore();
     }
 
     // Shards, one fill per tone.
@@ -1161,18 +1238,16 @@ export function createSquadRush(env: GameEnv, test: SquadRushTest = {}): GameIns
     for (let at = 0; at < pads.length; at++) {
       const pad = pads[at]!;
       if (!pad.live || pad.y < padDepth) continue;
-      const s = view.scale(pad.y);
-      font(ctx, 16 * s, 800);
-      ctx.fillText("+1", view.x(mid(pad.lane), pad.y - padDepth / 2), view.y(pad.y - padDepth / 2) - 4 * s);
+      padLabel(pad, padDepth);
+      font(ctx, padLabelPx, 800);
+      ctx.fillText("+1", padLabelX, padLabelY);
     }
     for (let at = 0; at < items.length; at++) {
       const item = items[at]!;
       if (!item.live || item.y < 0 || item.kind !== "gate") continue;
-      // At drawGate's banner centre for a gate GATE_WIDE of the lane wide and GATE_TALL tall.
-      const s = view.scale(item.y);
-      const tall = look.GATE_TALL * s;
-      font(ctx, 20 * s, 800);
-      ctx.fillText(label(LABEL_GATE + item.slot, item.value), view.x(mid(item.lane), item.y), view.y(item.y) - tall + (tall * 0.58) / 2 + 1);
+      gateLabel(item);
+      font(ctx, gateLabelPx, 800);
+      ctx.fillText(label(LABEL_GATE + item.slot, item.value), gateLabelX, gateLabelY);
     }
 
     // Crowd counts at their fronts.
@@ -1270,7 +1345,9 @@ export function createSquadRush(env: GameEnv, test: SquadRushTest = {}): GameIns
       const [gx, gyScreen, gs] = drawGate(ctx, view, centre - w / 2, gy, w, look.TOWED_GATE_TALL, look.TOWED_GATE_FILL, look.TOWED_GATE_STROKE);
       ctx.fillStyle = look.TEXT;
       font(ctx, 20 * gs, 800);
-      ctx.fillText(label(LABEL_GATE + item.slot, item.reward === "rally" ? item.value * 2 : item.value), gx, gyScreen + 1);
+      const gateText = label(LABEL_GATE + item.slot, item.reward === "rally" ? item.value * 2 : item.value);
+      ctx.fillText(gateText, gx, gyScreen + 1);
+      noteLabel(gx, gx, gyScreen + 1 - fontPx * 0.45, gyScreen + 1 + fontPx * 0.45, gateText.length * fontPx * 0.31);
     }
     const w = laneW * (vault ? look.VAULT_WIDE : look.CRATE_WIDE);
     const d = field * (vault ? look.VAULT_DEPTH : look.CRATE_DEPTH);
@@ -1312,7 +1389,35 @@ export function createSquadRush(env: GameEnv, test: SquadRushTest = {}): GameIns
     }
     ctx.fillStyle = look.GOLD;
     font(ctx, priceH, 800);
-    ctx.fillText(label(LABEL_PRICE + item.slot, Math.ceil(Math.max(0, item.hp))), cx, priceY + 1);
+    const priceText = label(LABEL_PRICE + item.slot, Math.ceil(Math.max(0, item.hp)));
+    ctx.fillText(priceText, cx, priceY + 1);
+    // The reward chip and the price together, for the Colossus's bar to keep off.
+    noteLabel(cx, cx, chipY - chipH / 2, priceY + 1 + fontPx * 0.45, Math.max((vault ? chipH * 3.4 : chipH * 2.1) / 2, priceText.length * fontPx * 0.31));
+  }
+
+  /** Screen boxes of this frame's pad, box and gate labels (x0, y0, x1, y1 each), noted as they are drawn: the pads' first. */
+  const labelBoxes = new Float64Array((PADS + ITEMS * 2) * 4);
+  let labelBoxCount = 0;
+  let padLabelCount = 0;
+  /** Notes a label spanning x0..x1 (plus halfW each side) and y0..y1 on screen. */
+  function noteLabel(x0: number, x1: number, y0: number, y1: number, halfW: number): void {
+    if (labelBoxCount >= PADS + ITEMS * 2) return;
+    const at = labelBoxCount++ * 4;
+    labelBoxes[at] = x0 - halfW;
+    labelBoxes[at + 1] = y0;
+    labelBoxes[at + 2] = x1 + halfW;
+    labelBoxes[at + 3] = y1;
+  }
+  /**
+   * Whether the Colossus's bar, its backing from (left - 2, top) BAR_WIDE + BAR_NUMBER_WIDE + 4 wide and 18 tall, comes
+   * within BAR_CLEAR of a noted label, from the `first` on (padLabelCount: boxes and gates only).
+   */
+  function barCovers(left: number, top: number, first: number): boolean {
+    const right = left + look.BAR_WIDE + look.BAR_NUMBER_WIDE + 2;
+    for (let at = first * 4; at < labelBoxCount * 4; at += 4) {
+      if (left - 2 < labelBoxes[at + 2]! + look.BAR_CLEAR && right > labelBoxes[at]! - look.BAR_CLEAR && top < labelBoxes[at + 3]! + look.BAR_CLEAR && top + 18 > labelBoxes[at + 1]! - look.BAR_CLEAR) return true;
+    }
+    return false;
   }
 
   /** The crowd's body from its back to behind its figure rows: one opaque fill, plus one stroke of marching row lines. */
@@ -1389,15 +1494,49 @@ export function createSquadRush(env: GameEnv, test: SquadRushTest = {}): GameIns
   /**
    * The Colossus's health bar, then the number to its right on the same dark backing, so the number is never over the
    * pink fill. Centred over the diamond, but kept whole on screen with its backing (a four-digit number in the right
-   * lane); in a race it is drawn over the squad's layer and lifted to just above the squad's top disc.
+   * lane); while it walks it moves off any pad's, box's or gate's label it would cover (look.BAR_CLEAR); in a race it is drawn
+   * over the squad's layer and lifted to just above the squad's top disc.
    */
   function drawColossusBar(ctx: CanvasRenderingContext2D): void {
     if (!boss) return;
     const w = look.BAR_WIDE;
     const all = w + look.BAR_NUMBER_WIDE;
-    const left = Math.max(look.BAR_EDGE, Math.min(width - look.BAR_EDGE - all, bossCx - all / 2));
+    let left = Math.max(look.BAR_EDGE, Math.min(width - look.BAR_EDGE - all, bossCx - all / 2));
     let barY = bossCy - look.COLOSSUS_R * bossS * 1.2 - 16;
     if (boss.locked) barY = Math.min(barY, view.y(squadY - reachOf(units) * 0.6) - 2 * look.SOLDIER_R * view.scale(squadY) - 20);
+    else if (barCovers(left, barY - 2, 0)) {
+      // The nearest place just clear of one of the labels that covers no label: beside it (the bar still over the
+      // diamond and on screen), or above or below it (never above HUD_BOTTOM nor below the diamond's lowest point).
+      // If there is none, the nearest such place that covers no box's or gate's label (a pad's "+1" may then be
+      // under it); if there is none either, it stays where it was.
+      let bestLeft = left;
+      let bestY = barY;
+      let best = Infinity;
+      for (let pass = 0; pass < 2 && best === Infinity; pass++) {
+        const first = pass === 0 ? 0 : padLabelCount;
+        if (pass === 1 && !barCovers(left, barY - 2, first)) break;
+        for (let at = 0; at < labelBoxCount * 4; at += 4) {
+          for (let side = 0; side < 2; side++) {
+            const x = side === 0 ? labelBoxes[at]! - look.BAR_CLEAR - all - 2 : labelBoxes[at + 2]! + look.BAR_CLEAR + 2;
+            const cost = Math.abs(x - left);
+            if (cost < best && barY - 2 >= look.HUD_BOTTOM && x >= look.BAR_EDGE && x <= width - look.BAR_EDGE - all && bossCx >= x && bossCx <= x + all && !barCovers(x, barY - 2, first)) {
+              best = cost;
+              bestLeft = x;
+              bestY = barY;
+            }
+            const y = side === 0 ? labelBoxes[at + 1]! - look.BAR_CLEAR - 16 : labelBoxes[at + 3]! + look.BAR_CLEAR + 2;
+            const lift = (y < barY ? look.BAR_UP_COST : 1) * Math.abs(y - barY);
+            if (lift < best && y - 2 >= look.HUD_BOTTOM && y + 16 <= diamondBottom && !barCovers(left, y - 2, first)) {
+              best = lift;
+              bestLeft = left;
+              bestY = y;
+            }
+          }
+        }
+      }
+      left = bestLeft;
+      barY = bestY;
+    }
     barX = left + all / 2;
     barTop = barY - 2;
     ctx.fillStyle = look.CHIP;
@@ -1479,11 +1618,14 @@ export const squadRush: GameDef = {
   color: "#ffd166",
   create: createSquadRush,
   // The menu's fixed seed deals swarm / vault / recruit (left to right). The
-  // squad breaks the first crate, grows on the pads, thins the crowd, then
-  // breaks the first vault, whose green gate rolls in with its number: all
-  // three lanes in use. The picture is taken at 16.0 s, just as one hint line
-  // has faded out and before the next fades in, so no hint shows through under
-  // the tile's name (tests/squad-rush.ts checks it).
+  // squad breaks the first crate, grows on the pads, thins the crowd, breaks
+  // the first vault (its green gate rolls in with its number), grows on the
+  // pads again, shoots into the crowd, and is shooting at the next crate when
+  // the picture is taken: all three lanes in use. It is taken at 24.0 s, just
+  // as one hint line has faded out and before the next fades in, more than
+  // 1.6 s after the last event line and 0.9 s after the last +N pill, so no
+  // text but the head count lies under the tile's name (tests/squad-rush.ts
+  // checks it).
   preview(player) {
     player.down(180, 500);
     player.wait(2.5);
@@ -1493,5 +1635,11 @@ export const squadRush: GameDef = {
     player.wait(2.5);
     player.move(180, 500);
     player.wait(6.95);
+    player.move(300, 500);
+    player.wait(6.95);
+    player.move(60, 500);
+    player.wait(0.45);
+    player.move(180, 500);
+    player.wait(0.55);
   },
 };

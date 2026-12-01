@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Squad Rush: your squad fires in bursts, and the bigger the squad, the longer each burst, so a squad of a hundred or more fills its lane with fire. A small squad's shots are brighter and easier to see too.
+- Squad Rush: shots pass behind the "+1" on the blue pads, so the pads stay readable while you fire up their lane.
+- Squad Rush: while a Colossus walks in, its health bar moves aside rather than hide the price of a crate or vault in the next lane.
+- Squad Rush: the blue pads come at an even pace from the very start.
+- The Squad Rush picture on the menu shows a new moment of play, with nothing faint showing behind the game's name.
+
 ## 0.4.0
 
 - Added Unmix: tap a column to lift its top colour and tap where it goes, until every column holds one colour. Levels never run out and every one can be solved.

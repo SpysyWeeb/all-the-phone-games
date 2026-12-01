@@ -117,9 +117,35 @@ export const SHARDS_PER_KILLS = 2;
 export const SHARDS_PER_BOX = 8;
 export const SHARDS_PER_COLOSSUS = 10;
 /** Tracers per second: min(TRACER_RATE_MAX, (TRACER_RATE_BASE + TRACER_RATE_PER_SOLDIER * soldiers) * faster fire). */
-export const TRACER_RATE_BASE = 12;
+export const TRACER_RATE_BASE = 16;
 export const TRACER_RATE_PER_SOLDIER = 0.4;
 export const TRACER_RATE_MAX = 40;
+/**
+ * Each tracer is a burst of 2 + floor(soldiers / BURST_SOLDIERS) rounds, at most BURST_MAX (2 for a squad under 40, 3
+ * from 40, 4 from 80, 5 from 120, 6 from 160, 7 from 200), so the volley keeps growing with the squad past the tracer
+ * rate's cap without more lines to draw: a burst is one line drawn with a dash pattern. Its rounds are BURST_ROUND of
+ * the shot's length (SHOT_LOOK) long and follow each other every BURST_SPACING of it.
+ */
+export const BURST_SOLDIERS = 40;
+export const BURST_MAX = 7;
+export const BURST_ROUND = 0.6;
+export const BURST_SPACING = 1.2;
+/** Rounds in a burst fired by a squad of `soldiers`. */
+export function burstRounds(soldiers: number): number {
+  return Math.min(BURST_MAX, 2 + Math.floor(soldiers / BURST_SOLDIERS));
+}
+/** A pad's "+1" is kept clear of shots: they are not drawn within this many px of the text (half its size each way, plus this). */
+export const PAD_LABEL_CLEAR = 5;
+/**
+ * A walking Colossus's bar moves off any label it would cover (a box's price or reward mark, a gate's number, a pad's
+ * "+1"): sideways (keeping the bar over the diamond and on screen) or up or down (never below the diamond's lowest
+ * point), whichever moves it least, keeping BAR_CLEAR px from the label; a move up counts BAR_UP_COST times its size.
+ * A moved bar never goes higher than HUD_BOTTOM (screen px), where the pause button and the score sit; with no clear
+ * place in reach it stays where it was.
+ */
+export const BAR_CLEAR = 3;
+export const BAR_UP_COST = 1.5;
+export const HUD_BOTTOM = 58;
 /**
  * Where tracers stop, as fractions of FIELD: short of a locked Colossus (TRACER_STOP_RACE), or TRACER_STOP_SHORT
  * before their target (whose depth counts at most TRACER_STOP_NEAR), so damage never shows before the shot arrives.
@@ -167,8 +193,8 @@ export const PILL_TOP_MIN = 64;
 export const TRACER_SPEED = 1600;
 /** Shot look per weapon level 1..5: core colour and width, halo colour and width (0 = none), length in world units. */
 export const SHOT_LOOK = [
-  { core: "#bfeaff", width: 2.25, halo: "", haloWidth: 0, length: 14 },
-  { core: GREEN, width: 2.5, halo: "", haloWidth: 0, length: 16 },
+  { core: "#d4f1ff", width: 3.25, halo: "", haloWidth: 0, length: 18 },
+  { core: GREEN, width: 3.5, halo: "", haloWidth: 0, length: 20 },
   { core: GOLD, width: 3, halo: "rgba(255,209,102,0.3)", haloWidth: 6, length: 20 },
   { core: "#ffffff", width: 3.5, halo: "rgba(76,194,255,0.4)", haloWidth: 8, length: 24 },
   { core: "#ffffff", width: 4.5, halo: "rgba(255,209,102,0.45)", haloWidth: 10, length: 30 },

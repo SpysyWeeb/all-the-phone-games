@@ -1393,6 +1393,24 @@ for (const u of [5, 12, 25, 60]) {
   check.require(`a crate rammed a squad of ${u} for ${lost} (must be ${Math.max(1, Math.ceil(0.08 * u))})`, lost === Math.max(1, Math.ceil(0.08 * u)));
 }
 
+// ---- An unfed crowd walks in at one field in 14 s (literal numbers): when the lanes are dealt again at 36 s, the full
+// crowd left in the old swarm lane is no longer fed, and its back edge, at the far end until then, reaches half the
+// field 7 s later. A squad of 300 that never fires keeps that crowd whole and outlasts it. Seeds 1..3, both step sizes.
+for (const dt of [STEP, BIG_STEP]) {
+  for (let seed = 1; seed <= 3; seed++) {
+    const g = gameFor(W, H, seeded(seed), () => {}, { startUnits: 300, damage: 0 });
+    while (g.peek().stretch === 0) g.update(dt);
+    const old = g.peek().rolesAtLine.indexOf("swarm");
+    let half = -1;
+    while (half < 0 && g.peek().time < 60 && g.peek().crowds[old]!.count >= 1) {
+      g.update(dt);
+      const v = g.peek();
+      if (v.crowds[old]!.back >= v.field / 2) half = v.time;
+    }
+    check.require(`unfed crowd seed ${seed} dt ${dt}: its back reached half the field at ${half.toFixed(2)} s (must be 43 s, 7 s after the deal at 36 s)`, Math.abs(half - 43) <= 2 * dt);
+  }
+}
+
 // ---- A recruits crate broken by a full squad (300) says so instead of "+0 joined!".
 {
   const g = gameFor(W, H, seeded(1), () => {}, { startUnits: 300 });
@@ -1572,19 +1590,32 @@ lap("rows 17, 22");
 // ---- The menu picture is staged without ending the run (and without Math.random).
 
 check.require("menu preview: the staged run ended", !stagePreview(squadRush).over);
-// ...and no hint line shows through under the tile's name: the picture is taken between two hints.
+// ...and no hint line shows through under the tile's name: the picture is taken between two hints. Nor does any
+// other text but the head count lie under the name (the bottom quarter of the 360x640 picture): no event line, no
+// +N pill, no drain readout. And all three lanes are in use: a crowd, a box or gate, and pads.
 {
   let alpha = 1;
   let hintAlpha = 0;
+  const under: string[] = [];
   const recording = new Proxy(
     {},
     {
-      get: (_t, key) => (key === "fillText" ? (text: string) => ((HINTS as readonly string[]).includes(text) || text === "Shoot the pink crowd back to free the pads.") && (hintAlpha = Math.max(hintAlpha, alpha)) : () => ({ addColorStop() {} })),
+      get: (_t, key) =>
+        key === "fillText" ?
+          (text: string, _x: number, y: number) => {
+            if ((HINTS as readonly string[]).includes(text) || text === "Shoot the pink crowd back to free the pads.") hintAlpha = Math.max(hintAlpha, alpha);
+            else if (y > 480 && alpha > 0.1) under.push(text);
+          }
+        : () => ({ addColorStop() {} }),
       set: (_t, key, value) => ((key === "globalAlpha" && (alpha = value as number)), true),
     },
   ) as unknown as CanvasRenderingContext2D;
-  stagePreview(squadRush).instance.render(recording);
+  const staged = stagePreview(squadRush).instance as Game;
+  staged.render(recording);
+  const v = staged.peek();
   check.require(`menu preview: a hint line is drawn at opacity ${hintAlpha.toFixed(2)} (max 0.1)`, hintAlpha <= 0.1);
+  check.require(`menu preview: under the tile's name it draws ${JSON.stringify(under)} (only the head count "${v.units}")`, under.length === 1 && under[0] === String(v.units));
+  check.require(`menu preview: lanes not all in use (crowd ${v.crowds.some((c) => c.count >= 1)}, boxes ${v.items.length}, pads ${v.pads.length})`, v.crowds.some((c) => c.count >= 1) && v.items.some((i) => i.kind !== "gate") && v.pads.length > 0);
 }
 
 check.finish(`Squad Rush passed (${cache.size} player sets, ${fuzzRuns + lateRuns} fuzz runs).`);
