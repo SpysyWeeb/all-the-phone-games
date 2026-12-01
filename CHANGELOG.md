@@ -5,6 +5,7 @@
 - Added Squad Rush, with two modes.
 - Endless: drag a squad whose soldiers each fire their own weapon. Gates add or remove soldiers, and gold blocks give the upgrade written on them if you destroy them before they reach you.
 - Waves: hold and drag to deploy soldiers, send them through multiplier gates, and break the enemy bases before their soldiers wear down your line. Pick an upgrade after each wave.
+- Squad Rush is drawn with a tilted camera: the field recedes into the distance, and gates, blocks and bases stand up from the ground.
 
 ## 0.2.2
 

@@ -1,4 +1,5 @@
 import type { GameEnv, GameInstance } from "../shell/types";
+import { drawBall, drawBox, drawGround, drawLabel, drawPanel, makeView } from "./perspective";
 
 // Squad Rush, Endless: a squad whose soldiers each fire their own weapon.
 // Enemies walk at it, gates add or remove soldiers, and obstacles hold
@@ -68,6 +69,7 @@ const BLOCK_SPEED = 58;
 export function createEndless(env: GameEnv): GameInstance {
   const { width, height } = env;
   const squadY = height - Math.max(120, height * 0.17);
+  const view = makeView(width, squadY);
 
   const foes: Foe[] = [];
   const bullets: Bullet[] = [];
@@ -375,88 +377,96 @@ export function createEndless(env: GameEnv): GameInstance {
     },
 
     render(ctx) {
-      ctx.fillStyle = "#12141c";
-      ctx.fillRect(0, 0, width, height);
-
-      // Ground marks drifting down give a sense of advancing.
-      ctx.fillStyle = "rgba(255,255,255,0.05)";
-      for (let y = scroll - 80; y < height; y += 80) {
-        ctx.fillRect(width * 0.2, y, 3, 26);
-        ctx.fillRect(width * 0.5 - 1, y + 40, 3, 26);
-        ctx.fillRect(width * 0.8, y, 3, 26);
-      }
-
+      drawGround(ctx, view, width, height, squadY, scroll);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 
+      // Everything is drawn far to near so closer things overlap further ones.
+      type Item = { y: number; draw(): void };
+      const items: Item[] = [];
+
       for (const gate of gates) {
-        gate.sides.forEach((side, index) => {
-          const x = index === 0 ? 8 : width / 2 + 4;
-          const w = width / 2 - 12;
-          ctx.fillStyle = side.good ? "rgba(76,194,255,0.3)" : "rgba(255,107,139,0.3)";
-          ctx.beginPath();
-          ctx.roundRect(x, gate.y, w, GATE_H, 10);
-          ctx.fill();
-          ctx.strokeStyle = side.good ? "#4cc2ff" : "#ff6b8b";
-          ctx.lineWidth = 2;
-          ctx.stroke();
-          ctx.fillStyle = "#f2f4f8";
-          ctx.font = "800 22px system-ui, sans-serif";
-          ctx.fillText(side.label, x + w / 2, gate.y + GATE_H / 2 + 1);
+        items.push({
+          y: gate.y + GATE_H,
+          draw() {
+            gate.sides.forEach((side, index) => {
+              const x = index === 0 ? 8 : width / 2 + 4;
+              const [cx, cy, s] = drawPanel(
+                ctx,
+                view,
+                x,
+                gate.y + GATE_H,
+                width / 2 - 12,
+                64,
+                side.good ? "rgba(76,194,255,0.3)" : "rgba(255,107,139,0.3)",
+                side.good ? "#4cc2ff" : "#ff6b8b",
+              );
+              drawLabel(ctx, side.label, cx, cy + 1, 24, s, "#f2f4f8");
+            });
+          },
         });
       }
 
       for (const block of blocks) {
-        ctx.fillStyle = block.flash > 0 ? "#fff1c9" : "#8a6a1f";
-        ctx.beginPath();
-        ctx.roundRect(block.x, block.y, block.w, BLOCK_H, 10);
-        ctx.fill();
-        ctx.strokeStyle = "#ffd166";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        ctx.fillStyle = "#fff";
-        ctx.font = "800 15px system-ui, sans-serif";
-        ctx.fillText(block.upgrade.label, block.x + block.w / 2, block.y + 19);
-        ctx.font = "700 14px system-ui, sans-serif";
-        ctx.fillStyle = "#ffd166";
-        ctx.fillText(String(Math.ceil(block.hp)), block.x + block.w / 2, block.y + 39);
+        items.push({
+          y: block.y + BLOCK_H,
+          draw() {
+            const lit = block.flash > 0;
+            const [cx, cy, s] = drawBox(ctx, view, block.x, block.y, block.w, BLOCK_H, 58, lit ? "#b08a2c" : "#8a6a1f", lit ? "#dcb24a" : "#b88f2e");
+            drawLabel(ctx, block.upgrade.label, cx, cy - 10 * s, 15, s, "#fff");
+            drawLabel(ctx, String(Math.ceil(block.hp)), cx, cy + 12 * s, 14, s, "#ffd166", 700);
+          },
+        });
       }
 
       for (const foe of foes) {
-        const lit = foe.flash > 0;
-        ctx.fillStyle = lit ? "#ffd0da" : foe.kind === "boss" ? "#d9365e" : foe.kind === "brute" ? "#f0567c" : "#ff6b8b";
-        ctx.beginPath();
-        ctx.arc(foe.x, foe.y, foe.r, 0, Math.PI * 2);
-        ctx.fill();
-        if (foe.kind !== "grunt") {
-          ctx.fillStyle = "#fff";
-          ctx.font = `700 ${foe.kind === "brute" ? 13 : 17}px system-ui, sans-serif`;
-          ctx.fillText(String(Math.ceil(foe.hp)), foe.x, foe.y + 1);
-        }
-        if (foe.kind === "boss") {
-          const w = foe.r * 2;
-          ctx.fillStyle = "rgba(255,255,255,0.15)";
-          ctx.fillRect(foe.x - foe.r, foe.y - foe.r - 12, w, 5);
-          ctx.fillStyle = "#ffd166";
-          ctx.fillRect(foe.x - foe.r, foe.y - foe.r - 12, w * Math.max(0, foe.hp / foe.maxHp), 5);
-        }
+        items.push({
+          y: foe.y,
+          draw() {
+            const fill = foe.flash > 0 ? "#ffd0da" : foe.kind === "boss" ? "#d9365e" : foe.kind === "brute" ? "#f0567c" : "#ff6b8b";
+            drawBall(ctx, view, foe.x, foe.y, foe.r, fill);
+            const s = view.scale(foe.y);
+            const cx = view.x(foe.x, foe.y);
+            const cy = view.y(foe.y) - foe.r * s * 0.85;
+            if (foe.kind !== "grunt") {
+              drawLabel(ctx, String(Math.ceil(foe.hp)), cx, cy + 1, foe.kind === "brute" ? 13 : 17, s, "#fff", 700);
+            }
+            if (foe.kind === "boss") {
+              const w = foe.r * 2 * s;
+              const barY = cy - foe.r * s - 10 * s;
+              ctx.fillStyle = "rgba(255,255,255,0.15)";
+              ctx.fillRect(cx - w / 2, barY, w, 5 * s);
+              ctx.fillStyle = "#ffd166";
+              ctx.fillRect(cx - w / 2, barY, w * Math.max(0, foe.hp / foe.maxHp), 5 * s);
+            }
+          },
+        });
       }
 
-      ctx.fillStyle = "#bfeaff";
-      for (const bullet of bullets) ctx.fillRect(bullet.x - 1.5, bullet.y - 7, 3, 12);
+      items.sort((a, b) => a.y - b.y);
+      for (const item of items) item.draw();
 
-      // The squad: up to 40 soldiers in a spiral, with the real count below.
+      // Shots fly a little above the ground.
+      ctx.strokeStyle = "#bfeaff";
+      ctx.beginPath();
+      for (const bullet of bullets) {
+        const s = view.scale(bullet.y);
+        ctx.moveTo(view.x(bullet.x, bullet.y - 7), view.y(bullet.y - 7) - 6 * s);
+        ctx.lineTo(view.x(bullet.x, bullet.y + 6), view.y(bullet.y + 6) - 6 * s);
+      }
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // The squad: up to 40 soldiers in a spiral, back rows first.
       const shown = Math.min(units, MAX_SHOWN);
-      ctx.fillStyle = hurt > 0 ? "#ffffff" : "#4cc2ff";
-      for (let index = 0; index < shown; index++) {
-        const [dx, dy] = post(index);
-        ctx.beginPath();
-        ctx.arc(squadX + dx, squadY + dy, 4.5, 0, Math.PI * 2);
-        ctx.fill();
+      const posts: [number, number][] = [];
+      for (let index = 0; index < shown; index++) posts.push(post(index));
+      posts.sort((a, b) => a[1] - b[1]);
+      for (const [dx, dy] of posts) {
+        drawBall(ctx, view, squadX + dx, squadY + dy, 4.5, hurt > 0 ? "#ffffff" : "#4cc2ff");
       }
-      ctx.fillStyle = "#f2f4f8";
-      ctx.font = "800 18px system-ui, sans-serif";
-      ctx.fillText(String(units), squadX, squadY + formationRadius() + 16);
+      const below = squadY + formationRadius() + 4;
+      drawLabel(ctx, String(units), view.x(squadX, below), view.y(below) + 12, 18, 1, "#f2f4f8");
 
       ctx.font = "700 16px system-ui, sans-serif";
       if (toastFor > 0) {
@@ -469,7 +479,7 @@ export function createEndless(env: GameEnv): GameInstance {
 
       if (time < 5) {
         ctx.fillStyle = "rgba(255,255,255,0.6)";
-        ctx.fillText("Drag to move. Break the gold blocks.", width / 2, height - 36);
+        ctx.fillText("Drag to move. Break the gold blocks.", width / 2, height - 30);
       }
       ctx.textBaseline = "alphabetic";
     },

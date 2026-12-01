@@ -1,4 +1,5 @@
 import type { Choice, GameEnv, GameInstance } from "../shell/types";
+import { drawBall, drawBox, drawGround, drawLabel, drawPanel, makeView } from "./perspective";
 
 // Squad Rush, Waves: soldiers are deployed from the bottom and walk up the
 // field. Multiplier gates turn one soldier into several. They cancel out
@@ -56,6 +57,7 @@ export function createWaves(env: GameEnv): GameInstance {
   const { width, height } = env;
   const lineY = height - Math.max(110, height * 0.15);
   const baseY = Math.max(128, height * 0.17);
+  const view = makeView(width, lineY);
 
   const friends: Friend[] = [];
   const enemies: Enemy[] = [];
@@ -302,68 +304,79 @@ export function createWaves(env: GameEnv): GameInstance {
     },
 
     render(ctx) {
-      ctx.fillStyle = "#12141c";
-      ctx.fillRect(0, 0, width, height);
+      drawGround(ctx, view, width, height, lineY);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
 
-      for (const gate of gates) {
-        ctx.fillStyle = "rgba(76,194,255,0.28)";
-        ctx.beginPath();
-        ctx.roundRect(gate.x, gate.y, gate.w, GATE_H, 8);
-        ctx.fill();
-        ctx.strokeStyle = "#4cc2ff";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        ctx.fillStyle = "#f2f4f8";
-        ctx.font = "800 15px system-ui, sans-serif";
-        ctx.fillText(`×${gate.factor}`, gate.x + gate.w / 2, gate.y + GATE_H / 2 + 1);
-      }
+      // Everything is drawn far to near so closer things overlap further ones.
+      type Item = { y: number; draw(): void };
+      const items: Item[] = [];
 
       for (const base of bases) {
-        ctx.fillStyle = base.flash > 0 ? "#ffd0da" : "#b8405c";
-        ctx.beginPath();
-        ctx.roundRect(base.x - BASE_R, base.y - BASE_R, BASE_R * 2, BASE_R * 2, 10);
-        ctx.fill();
-        ctx.fillStyle = "#fff";
-        ctx.font = "700 16px system-ui, sans-serif";
-        ctx.fillText(String(Math.max(0, base.hp)), base.x, base.y + 1);
-        ctx.fillStyle = "rgba(255,255,255,0.15)";
-        ctx.fillRect(base.x - BASE_R, base.y - BASE_R - 12, BASE_R * 2, 5);
-        ctx.fillStyle = "#ffd166";
-        ctx.fillRect(base.x - BASE_R, base.y - BASE_R - 12, BASE_R * 2 * Math.max(0, base.hp / base.maxHp), 5);
+        items.push({
+          y: base.y + BASE_R,
+          draw() {
+            const lit = base.flash > 0;
+            const [cx, cy, s] = drawBox(ctx, view, base.x - BASE_R, base.y - BASE_R, BASE_R * 2, BASE_R * 2, 60, lit ? "#d2607a" : "#b8405c", lit ? "#ec8aa0" : "#d65a78");
+            drawLabel(ctx, String(Math.max(0, base.hp)), cx, cy + 1, 20, s, "#fff", 700);
+            const w = BASE_R * 2 * s;
+            // The health bar floats above the back edge of the box's top.
+            const back = base.y - BASE_R;
+            const barY = view.y(back) - 60 * view.scale(back) - 12 * s;
+            ctx.fillStyle = "rgba(255,255,255,0.15)";
+            ctx.fillRect(cx - w / 2, barY, w, 6 * s);
+            ctx.fillStyle = "#ffd166";
+            ctx.fillRect(cx - w / 2, barY, w * Math.max(0, base.hp / base.maxHp), 6 * s);
+          },
+        });
+      }
+
+      for (const gate of gates) {
+        items.push({
+          y: gate.y + GATE_H / 2,
+          draw() {
+            const [cx, cy, s] = drawPanel(ctx, view, gate.x, gate.y + GATE_H / 2, gate.w, 46, "rgba(76,194,255,0.28)", "#4cc2ff");
+            drawLabel(ctx, `×${gate.factor}`, cx, cy + 1, 22, s, "#f2f4f8");
+          },
+        });
       }
 
       for (const enemy of enemies) {
-        ctx.fillStyle = enemy.r > 6 ? "#f0567c" : "#ff6b8b";
-        ctx.beginPath();
-        ctx.arc(enemy.x, enemy.y, enemy.r, 0, Math.PI * 2);
-        ctx.fill();
-        if (enemy.r > 6) {
-          ctx.fillStyle = "#fff";
-          ctx.font = "700 11px system-ui, sans-serif";
-          ctx.fillText(String(enemy.hp), enemy.x, enemy.y + 1);
-        }
+        items.push({
+          y: enemy.y,
+          draw() {
+            drawBall(ctx, view, enemy.x, enemy.y, enemy.r, enemy.r > 6 ? "#f0567c" : "#ff6b8b");
+            if (enemy.r > 6) {
+              const s = view.scale(enemy.y);
+              drawLabel(ctx, String(enemy.hp), view.x(enemy.x, enemy.y), view.y(enemy.y) - enemy.r * s * 0.85 + 1, 12, s, "#fff", 700);
+            }
+          },
+        });
       }
 
-      ctx.fillStyle = "#4cc2ff";
       for (const friend of friends) {
-        ctx.beginPath();
-        ctx.arc(friend.x, friend.y, 4, 0, Math.PI * 2);
-        ctx.fill();
+        items.push({
+          y: friend.y,
+          draw() {
+            drawBall(ctx, view, friend.x, friend.y, 4.5, "#4cc2ff", false);
+          },
+        });
       }
+
+      items.sort((a, b) => a.y - b.y);
+      for (const item of items) item.draw();
 
       // The line being defended, with its health, and the deploy point on it.
-      ctx.fillStyle = hurt > 0 ? "#ff6b8b" : "rgba(255,255,255,0.25)";
+      ctx.fillStyle = hurt > 0 ? "#ff6b8b" : "rgba(255,255,255,0.3)";
       ctx.fillRect(0, lineY, width, 3);
       const pip = Math.min(22, (width - 40) / LINE_MAX - 4);
       for (let index = 0; index < LINE_MAX; index++) {
         ctx.fillStyle = index < lineHp ? "#7ee787" : "rgba(255,255,255,0.12)";
-        ctx.fillRect(20 + index * (pip + 4), lineY + 12, pip, 6);
+        ctx.fillRect(20 + index * (pip + 4), lineY + 14, pip, 6);
       }
       ctx.fillStyle = holding ? "#4cc2ff" : "#2f6f92";
       ctx.beginPath();
-      ctx.roundRect(aimX - 14, lineY - 10, 28, 20, 6);
+      ctx.roundRect(aimX - 16, lineY - 14, 32, 24, 7);
       ctx.fill();
 
       ctx.fillStyle = "rgba(255,255,255,0.7)";
@@ -372,8 +385,8 @@ export function createWaves(env: GameEnv): GameInstance {
 
       if (time < 6 && wave === 1) {
         ctx.fillStyle = "rgba(255,255,255,0.6)";
-        ctx.fillText("Hold and drag to send soldiers", width / 2, lineY + 48);
-        ctx.fillText("through the gates.", width / 2, lineY + 68);
+        ctx.fillText("Hold and drag to send soldiers", width / 2, lineY + 50);
+        ctx.fillText("through the gates.", width / 2, lineY + 70);
       }
       ctx.textBaseline = "alphabetic";
     },
