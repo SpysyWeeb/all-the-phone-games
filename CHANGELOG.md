@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Added Squad Rush: drag a squad that fires by itself, grow it through gates and pick an upgrade at each checkpoint.
-- Squad Rush has two modes: Endless (waves and bosses until you fall) and Stages (destroy the bases to advance).
+- Added Squad Rush, with two modes.
+- Endless: drag a squad whose soldiers each fire their own weapon. Gates add or remove soldiers, and gold blocks give the upgrade written on them if you destroy them before they reach you.
+- Waves: hold and drag to deploy soldiers, send them through multiplier gates, and break the enemy bases before their soldiers wear down your line. Pick an upgrade after each wave.
 
 ## 0.2.2
 

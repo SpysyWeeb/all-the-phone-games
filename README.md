@@ -9,7 +9,7 @@ whether a newer version exists.
 
 - **Stack Tower** — tap to drop each block; whatever hangs over the edge is cut off.
 - **Lane Dodger** — swipe between three lanes as obstacles come faster and faster.
-- **Squad Rush** — drag a squad that fires by itself, grow it through gates and pick upgrades. Two modes: Endless and Stages.
+- **Squad Rush** — two modes. Endless: a squad that fires by itself, gates that add soldiers, and blocks that hold upgrades. Waves: deploy soldiers through multiplier gates to break enemy bases.
 
 ## Install
 

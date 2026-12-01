@@ -65,6 +65,16 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
   let last = 0;
   let destroyed = false;
   let overlayShownAt = 0;
+  let touching = false;
+  let lastPoint: [number, number] = [0, 0];
+
+  // When play is interrupted (pause, a question, game over) the finger may
+  // still be down, and the game will not see it lift. End the touch for it.
+  function releaseTouch(): void {
+    if (!touching) return;
+    touching = false;
+    instance?.pointerUp?.(...lastPoint);
+  }
 
   function fit(): void {
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -146,6 +156,7 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
         buzz,
         choose(prompt, choices) {
           return new Promise((resolve) => {
+            releaseTouch();
             state = "choosing";
             showPicker(prompt, choices, false, (index) => {
               state = "playing";
@@ -171,6 +182,7 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
 
   function finish(): void {
     if (state !== "playing") return;
+    releaseTouch();
     state = "over";
     buzz("heavy");
     const key = bestKey(game, mode);
@@ -181,6 +193,7 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
 
   function pause(): void {
     if (state !== "playing") return;
+    releaseTouch();
     state = "paused";
     showOverlay("Paused", "Resume");
     bestEl.textContent = `Best ${getBest(bestKey(game, mode))}`;
@@ -213,14 +226,24 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
   }
 
   canvas.addEventListener("pointerdown", (event) => {
-    if (state === "playing") instance?.pointerDown?.(...point(event));
+    if (state !== "playing") return;
+    touching = true;
+    lastPoint = point(event);
+    instance?.pointerDown?.(...lastPoint);
   });
   canvas.addEventListener("pointermove", (event) => {
-    if (state === "playing") instance?.pointerMove?.(...point(event));
+    if (state !== "playing" || !touching) return;
+    lastPoint = point(event);
+    instance?.pointerMove?.(...lastPoint);
   });
-  canvas.addEventListener("pointerup", (event) => {
-    if (state === "playing") instance?.pointerUp?.(...point(event));
-  });
+  const onLift = (event: PointerEvent) => {
+    if (state !== "playing" || !touching) return;
+    touching = false;
+    lastPoint = point(event);
+    instance?.pointerUp?.(...lastPoint);
+  };
+  canvas.addEventListener("pointerup", onLift);
+  canvas.addEventListener("pointercancel", onLift);
 
   pauseBtn.addEventListener("click", pause);
   primaryBtn.addEventListener(
