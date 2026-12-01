@@ -29,6 +29,9 @@ export function makeView(width: number, anchorY: number, top = 78, farScale = 0.
 
 type Ctx = CanvasRenderingContext2D;
 
+/** Distance between the cross lines on the ground, in world units. */
+export const GROUND_STEP = 80;
+
 /** The field as a receding strip, with cross lines that can scroll towards the player. */
 export function drawGround(ctx: Ctx, view: View, width: number, height: number, anchorY: number, scroll = 0): void {
   ctx.fillStyle = "#0b0d13";
@@ -36,7 +39,11 @@ export function drawGround(ctx: Ctx, view: View, width: number, height: number, 
 
   const far = -anchorY * 0.35;
   const near = anchorY * 1.6;
-  ctx.fillStyle = "#171a25";
+  // Darker in the distance, lighter underfoot.
+  const shade = ctx.createLinearGradient(0, view.y(0), 0, view.y(anchorY));
+  shade.addColorStop(0, "#12141d");
+  shade.addColorStop(1, "#1b1f2c");
+  ctx.fillStyle = shade;
   ctx.beginPath();
   ctx.moveTo(view.x(0, far), view.y(far));
   ctx.lineTo(view.x(width, far), view.y(far));
@@ -48,7 +55,7 @@ export function drawGround(ctx: Ctx, view: View, width: number, height: number, 
   ctx.strokeStyle = "rgba(255,255,255,0.06)";
   ctx.lineWidth = 1;
   ctx.beginPath();
-  for (let y = far - (far % 80) + (scroll % 80); y < near; y += 80) {
+  for (let y = far - (far % GROUND_STEP) + (scroll % GROUND_STEP); y < near; y += GROUND_STEP) {
     ctx.moveTo(view.x(0, y), view.y(y));
     ctx.lineTo(view.x(width, y), view.y(y));
   }
@@ -64,48 +71,88 @@ export function drawGround(ctx: Ctx, view: View, width: number, height: number, 
   ctx.stroke();
 }
 
-/** A round unit standing on the ground at (x, y), with a shadow under it. */
-export function drawBall(ctx: Ctx, view: View, x: number, y: number, r: number, fill: string, shadow = true): void {
-  const s = view.scale(y);
+function shadow(ctx: Ctx, sx: number, sy: number, rx: number): void {
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.beginPath();
+  ctx.ellipse(sx, sy, rx, rx * 0.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/**
+ * A round unit standing on the ground at (x, y): the player's side. It is
+ * never drawn smaller than `minR` pixels, so distant ones stay visible.
+ */
+export function drawBall(ctx: Ctx, view: View, x: number, y: number, r: number, fill: string, withShadow = true, minR = 0): void {
+  const size = Math.max(minR, r * view.scale(y));
   const sx = view.x(x, y);
   const sy = view.y(y);
-  if (shadow) {
-    ctx.fillStyle = "rgba(0,0,0,0.35)";
-    ctx.beginPath();
-    ctx.ellipse(sx, sy, r * s, r * s * 0.4, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  if (withShadow) shadow(ctx, sx, sy + size * 0.15, size * 1.1);
   ctx.fillStyle = fill;
   ctx.beginPath();
-  ctx.arc(sx, sy - r * s * 0.85, r * s, 0, Math.PI * 2);
+  ctx.arc(sx, sy - size * 0.85, size, 0, Math.PI * 2);
   ctx.fill();
+}
+
+/**
+ * A diamond-shaped unit standing on the ground at (x, y): the enemy's side.
+ * The different shape tells the sides apart without relying on colour.
+ * Returns the screen centre and scale, for a label on it.
+ */
+export function drawDiamond(ctx: Ctx, view: View, x: number, y: number, r: number, fill: string, minR = 0): [number, number, number] {
+  const s = view.scale(y);
+  const size = Math.max(minR, r * s);
+  const sx = view.x(x, y);
+  const sy = view.y(y);
+  const cy = sy - size * 0.95;
+  shadow(ctx, sx, sy + size * 0.15, size * 1.05);
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.moveTo(sx, cy - size * 1.15);
+  ctx.lineTo(sx + size * 1.05, cy);
+  ctx.lineTo(sx, cy + size * 1.15);
+  ctx.lineTo(sx - size * 1.05, cy);
+  ctx.closePath();
+  ctx.fill();
+  return [sx, cy, s];
 }
 
 /** Centred text that shrinks with distance but stays readable. */
 export function drawLabel(ctx: Ctx, text: string, sx: number, sy: number, size: number, s: number, fill: string, weight = 800): void {
   ctx.fillStyle = fill;
-  ctx.font = `${weight} ${Math.max(10, Math.round(size * s))}px system-ui, sans-serif`;
+  ctx.font = `${weight} ${Math.max(11, Math.round(size * s))}px system-ui, sans-serif`;
   ctx.fillText(text, sx, sy);
 }
 
 /**
- * A flat panel standing upright at depth y, from x to x + w and `h` tall, like
- * a gate you walk through. Returns the screen centre of the panel for a label.
+ * A gate standing at depth y, from x to x + w and `h` tall: two posts, a
+ * banner across the top and an opening underneath to walk through. Returns the
+ * screen centre of the banner and the scale, for a label.
  */
-export function drawPanel(ctx: Ctx, view: View, x: number, y: number, w: number, h: number, fill: string, stroke: string): [number, number, number] {
+export function drawGate(ctx: Ctx, view: View, x: number, y: number, w: number, h: number, fill: string, stroke: string): [number, number, number] {
   const s = view.scale(y);
   const left = view.x(x, y);
   const right = view.x(x + w, y);
-  const bottom = view.y(y);
+  const ground = view.y(y);
   const tall = h * s;
+  const post = Math.max(2, 4 * s);
+  const banner = tall * 0.58;
+
+  // Where it meets the ground.
+  ctx.fillStyle = "rgba(0,0,0,0.3)";
+  ctx.fillRect(left, ground - 1.5 * s, right - left, 4 * s);
+
+  ctx.fillStyle = stroke;
+  ctx.fillRect(left, ground - tall, post, tall);
+  ctx.fillRect(right - post, ground - tall, post, tall);
+
   ctx.fillStyle = fill;
   ctx.beginPath();
-  ctx.roundRect(left, bottom - tall, right - left, tall, 8 * s);
+  ctx.roundRect(left, ground - tall, right - left, banner, 5 * s);
   ctx.fill();
   ctx.strokeStyle = stroke;
   ctx.lineWidth = Math.max(1, 2 * s);
   ctx.stroke();
-  return [(left + right) / 2, bottom - tall / 2, s];
+  return [(left + right) / 2, ground - tall + banner / 2, s];
 }
 
 /**
@@ -131,6 +178,9 @@ export function drawBox(
   const frontTop = frontBottom - h * sFront;
   const fl = view.x(x, y + d);
   const fr = view.x(x + w, y + d);
+
+  ctx.fillStyle = "rgba(0,0,0,0.3)";
+  ctx.fillRect(fl, frontBottom - 1.5 * sFront, fr - fl, 5 * sFront);
 
   ctx.fillStyle = top;
   ctx.beginPath();

@@ -1,10 +1,13 @@
-import type { Choice, GameEnv, GameInstance } from "../shell/types";
-import { drawBall, drawBox, drawGround, drawLabel, drawPanel, makeView } from "./perspective";
+import type { Choice, GameDef, GameEnv, GameInstance } from "../shell/types";
+import { drawBall, drawBox, drawDiamond, drawGate, drawGround, drawLabel, makeView } from "./perspective.ts";
 
-// Squad Rush, Waves: soldiers are deployed from the bottom and walk up the
-// field. Multiplier gates turn one soldier into several. They cancel out
-// against enemy soldiers and wear down the bases those come from. Enemies that
-// reach the line damage it; destroying every base clears the wave.
+// Hold the Line: soldiers are deployed from the line at the bottom and march
+// straight up the field. A soldier that walks through a multiplier gate
+// becomes several. Soldiers and enemy soldiers cancel out when they meet, and
+// soldiers that reach an enemy base wear it down. Enemies that reach the line
+// damage it. Destroying every base clears the wave.
+//
+// Soldiers never steer: where the stream goes is entirely the player's aim.
 
 interface Friend {
   x: number;
@@ -25,7 +28,6 @@ interface Enemy {
 
 interface Base {
   x: number;
-  y: number;
   hp: number;
   maxHp: number;
   spawnIn: number;
@@ -45,18 +47,45 @@ interface Gate {
 }
 
 interface Upgrade extends Choice {
+  /** False when taking it would do nothing right now. */
+  useful(): boolean;
   apply(): void;
 }
 
+// Limits and sizes, in pixels.
 const MAX_FRIENDS = 380;
-const BASE_R = 32;
+const BASE_DEPTH = 56;
 const GATE_H = 20;
 const LINE_MAX = 10;
 
-export function createWaves(env: GameEnv): GameInstance {
+// Tuning.
+const DEPLOY_RATE = 7;
+const MARCH_SPEED = 150;
+const GATE_WIDTH = 96;
+/** Health shared out among a wave's bases; grows by WAVE_GROWTH each wave. */
+const WAVE_HP = 150;
+const WAVE_GROWTH = 1.28;
+/** Seconds between soldiers from a lone base on wave 1. */
+const SPAWN_EVERY = 1.7;
+const LINE_REPAIR_PER_WAVE = 1;
+
+/** What a test or a bot can see of a run. */
+export interface HoldTheLineView {
+  time: number;
+  wave: number;
+  lineHp: number;
+  lineY: number;
+  friends: number;
+  bases: { x: number; halfWidth: number; hp: number }[];
+  gates: { x: number; y: number; w: number; factor: number; vx: number }[];
+  enemies: { x: number; y: number }[];
+}
+
+export function createHoldTheLine(env: GameEnv): GameInstance & { peek(): HoldTheLineView } {
   const { width, height } = env;
   const lineY = height - Math.max(110, height * 0.15);
   const baseY = Math.max(128, height * 0.17);
+  const baseHalf = Math.min(46, width * 0.12);
   const view = makeView(width, lineY);
 
   const friends: Friend[] = [];
@@ -65,84 +94,109 @@ export function createWaves(env: GameEnv): GameInstance {
   const gates: Gate[] = [];
 
   let wave = 1;
+  let destroyed = 0;
   let lineHp = LINE_MAX;
   let aimX = width / 2;
   let holding = false;
-  let deployRate = 7;
+  let deployRate = DEPLOY_RATE;
   let deployDue = 0;
-  let marchSpeed = 150;
-  let gateWidth = 96;
+  let marchSpeed = MARCH_SPEED;
+  let gateWidth = Math.min(GATE_WIDTH, width * 0.3);
   let siege = 1;
   let time = 0;
   let hurt = 0;
   /** A question is open; nothing moves until it is answered. */
   let waiting = false;
 
+  const maxGateWidth = Math.min(170, width * 0.45);
+
   function setUpWave(): void {
-    const count = Math.min(1 + Math.floor((wave - 1) / 2), 3);
-    const hp = Math.round(40 * Math.pow(1.5, wave - 1));
+    // One base at first, then two, then three. Their health is one budget
+    // shared out, so adding a base does not make the wave jump in size.
+    const count = wave < 3 ? 1 : wave < 6 ? 2 : 3;
+    const hp = Math.round((WAVE_HP * Math.pow(WAVE_GROWTH, wave - 1)) / count);
+    const slot = width / count;
     for (let index = 0; index < count; index++) {
+      // The very first base sits in the middle; after that they shift about.
+      const room = Math.max(0, slot / 2 - baseHalf - 8);
+      const jitter = wave === 1 ? 0 : (env.random() * 2 - 1) * room * 0.8;
       bases.push({
-        x: (width * (index + 1)) / (count + 1),
-        y: baseY,
+        x: slot * (index + 0.5) + jitter,
         hp,
         maxHp: hp,
-        spawnIn: 1.2 + index * 0.5,
+        spawnIn: 1.4 + index * 0.6,
         sent: 0,
         flash: 0,
       });
     }
 
-    // Gates sit between the line and the bases, on separate rows.
-    const rows = Math.min(1 + Math.floor(wave / 2), 3);
+    // Each gate stands in front of a base, so a stream sent through it goes
+    // on to hit that base. Two gates in front of the same base can be chained.
+    // From wave 4 some gates slide across the whole field instead.
+    const rows = wave < 2 ? 1 : wave < 5 ? 2 : 3;
     const top = baseY + 150;
     const bottom = lineY - 110;
     for (let row = 0; row < rows; row++) {
-      const moving = wave >= 3 && Math.random() < 0.6;
+      const base = bases[row % count]!;
+      const offset = (env.random() * 2 - 1) * gateWidth * 0.2;
+      const moving = wave >= 4 && env.random() < 0.4;
       gates.push({
         bit: 1 << row,
-        x: 12 + Math.random() * (width - gateWidth - 24),
+        x: Math.max(8, Math.min(width - 8 - gateWidth, base.x + offset - gateWidth / 2)),
         y: rows === 1 ? (top + bottom) / 2 : bottom - ((bottom - top) * row) / (rows - 1),
         w: gateWidth,
-        factor: row > 0 && Math.random() < 0.4 ? 3 : 2,
-        vx: moving ? (Math.random() < 0.5 ? -1 : 1) * (35 + wave * 3) : 0,
+        factor: row > 0 && env.random() < 0.4 ? 3 : 2,
+        vx: moving ? (env.random() < 0.5 ? -1 : 1) * (35 + wave * 3) : 0,
       });
     }
+  }
+
+  // Repeatable upgrades are worth a little less each time they are taken.
+  const taken = new Map<string, number>();
+  function fading(title: string, bonus: number): number {
+    const times = taken.get(title) ?? 0;
+    taken.set(title, times + 1);
+    return bonus / (1 + 0.5 * times);
   }
 
   const upgrades: Upgrade[] = [
     {
       title: "Rapid deploy",
-      detail: "Send soldiers out 25% faster.",
-      apply: () => {
-        deployRate *= 1.25;
+      detail: "Send soldiers out faster.",
+      useful: () => true,
+      apply() {
+        deployRate *= 1 + fading(this.title, 0.25);
+      },
+    },
+    {
+      title: "Siege training",
+      detail: "Soldiers do more damage to bases.",
+      useful: () => true,
+      apply() {
+        siege *= 1 + fading(this.title, 0.35);
       },
     },
     {
       title: "Quick march",
       detail: "Your soldiers move 15% faster.",
-      apply: () => {
+      useful: () => marchSpeed < MARCH_SPEED * 1.8,
+      apply() {
         marchSpeed *= 1.15;
       },
     },
     {
       title: "Wide gates",
-      detail: "Multiplier gates are 25% wider.",
-      apply: () => {
-        gateWidth *= 1.25;
-      },
-    },
-    {
-      title: "Siege training",
-      detail: "Each soldier does 1 more damage to bases.",
-      apply: () => {
-        siege += 1;
+      detail: "Multiplier gates are 20% wider.",
+      useful: () => gateWidth < maxGateWidth,
+      apply() {
+        gateWidth = Math.min(maxGateWidth, gateWidth * 1.2);
       },
     },
     {
       title: "Repair the line",
       detail: "Restore 4 line health.",
-      apply: () => {
+      useful: () => lineHp <= LINE_MAX - 3,
+      apply() {
         lineHp = Math.min(LINE_MAX, lineHp + 4);
       },
     },
@@ -151,17 +205,17 @@ export function createWaves(env: GameEnv): GameInstance {
   function waveCleared(): void {
     waiting = true;
     env.buzz("heavy");
-    env.setScore(wave);
     friends.length = 0;
     enemies.length = 0;
     gates.length = 0;
-    const pool = [...upgrades];
+    const pool = upgrades.filter((upgrade) => upgrade.useful());
     const offer: Upgrade[] = [];
-    while (offer.length < 3) offer.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]!);
+    while (offer.length < 3 && pool.length > 0) {
+      offer.push(pool.splice(Math.floor(env.random() * pool.length), 1)[0]!);
+    }
     void env.choose(`Wave ${wave} cleared`, offer).then((index) => {
       offer[index]!.apply();
-      // A cleared wave also patches the line up a little.
-      lineHp = Math.min(LINE_MAX, lineHp + 1);
+      lineHp = Math.min(LINE_MAX, lineHp + LINE_REPAIR_PER_WAVE);
       wave += 1;
       setUpWave();
       waiting = false;
@@ -175,6 +229,17 @@ export function createWaves(env: GameEnv): GameInstance {
   setUpWave();
 
   return {
+    peek: () => ({
+      time,
+      wave,
+      lineHp,
+      lineY,
+      friends: friends.length,
+      bases: bases.map(({ x, hp }) => ({ x, halfWidth: baseHalf, hp })),
+      gates: gates.map(({ x, y, w, factor, vx }) => ({ x, y, w, factor, vx })),
+      enemies: enemies.map(({ x, y }) => ({ x, y })),
+    }),
+
     pointerDown(x) {
       holding = true;
       aim(x);
@@ -199,7 +264,7 @@ export function createWaves(env: GameEnv): GameInstance {
         while (deployDue >= 1) {
           deployDue -= 1;
           if (friends.length < MAX_FRIENDS) {
-            friends.push({ x: aimX + (Math.random() - 0.5) * 10, y: lineY - 8, used: 0 });
+            friends.push({ x: aimX + (env.random() - 0.5) * 10, y: lineY - 8, used: 0 });
           }
         }
       } else {
@@ -220,15 +285,18 @@ export function createWaves(env: GameEnv): GameInstance {
         base.spawnIn -= dt;
         if (base.spawnIn <= 0) {
           base.sent += 1;
-          base.spawnIn = Math.max(0.22, 1.6 * Math.pow(0.95, wave - 1) * Math.pow(0.975, base.sent));
-          const brute = wave >= 3 && Math.random() < Math.min(0.4, 0.1 + wave * 0.025);
+          // With more bases each sends a little less often.
+          // The first wave is slower still, to leave time to find the aim.
+          const pace = SPAWN_EVERY * (wave === 1 ? 1.5 : Math.pow(0.95, wave - 1)) * Math.sqrt(bases.length);
+          base.spawnIn = Math.max(0.25, pace * Math.pow(0.975, base.sent));
+          const brute = wave >= 3 && env.random() < Math.min(0.35, 0.08 + wave * 0.025);
           // Later waves, and bases left standing, send tougher soldiers.
-          const tough = Math.floor(wave / 5) + Math.floor(base.sent / 40);
+          const tough = Math.floor(wave / 6) + Math.floor(base.sent / 40);
           enemies.push({
-            x: Math.max(14, Math.min(width - 14, base.x + (Math.random() - 0.5) * 130)),
-            y: base.y + BASE_R,
+            x: Math.max(14, Math.min(width - 14, base.x + (env.random() - 0.5) * baseHalf * 2.6)),
+            y: baseY + BASE_DEPTH / 2,
             r: brute ? 12 : 6,
-            hp: brute ? 3 + wave * 2 + tough * 2 : 1 + tough,
+            hp: brute ? 3 + wave + tough * 2 : 1 + tough,
             speed: brute ? 32 : 46,
             bite: brute ? 3 : 1,
           });
@@ -246,14 +314,15 @@ export function createWaves(env: GameEnv): GameInstance {
           env.buzz("light");
           if (lineHp <= 0) {
             lineHp = 0;
+            env.setNote(`Reached wave ${wave}`);
             env.end();
             return;
           }
         }
       }
 
-      // Soldiers march up, multiply at gates, trade with enemies, hit bases.
-      const steerBelow = baseY + 170;
+      // Soldiers march straight up, multiply at gates, trade with enemies and
+      // hit a base if their column leads to one.
       for (let index = friends.length - 1; index >= 0; index--) {
         const friend = friends[index]!;
         const before = friend.y;
@@ -266,21 +335,11 @@ export function createWaves(env: GameEnv): GameInstance {
           friend.used |= gate.bit;
           for (let copy = 1; copy < gate.factor && friends.length < MAX_FRIENDS; copy++) {
             friends.push({
-              x: Math.max(6, Math.min(width - 6, friend.x + (Math.random() - 0.5) * 30)),
-              y: friend.y + Math.random() * 12,
+              x: Math.max(6, Math.min(width - 6, friend.x + (env.random() - 0.5) * 30)),
+              y: friend.y + env.random() * 12,
               used: friend.used,
             });
           }
-        }
-
-        // Near the top, home in on the closest base.
-        let target: Base | null = null;
-        for (const base of bases) {
-          if (!target || Math.abs(base.x - friend.x) < Math.abs(target.x - friend.x)) target = base;
-        }
-        if (target && friend.y < steerBelow) {
-          const dx = target.x - friend.x;
-          friend.x += Math.sign(dx) * Math.min(Math.abs(dx), 90 * dt);
         }
 
         let gone = friend.y < -10;
@@ -291,11 +350,19 @@ export function createWaves(env: GameEnv): GameInstance {
           enemy.hp -= 1;
           if (enemy.hp <= 0) enemies.splice(other, 1);
         }
-        if (!gone && target && Math.hypot(target.x - friend.x, target.y - friend.y) < BASE_R + 4) {
-          gone = true;
-          target.hp -= siege;
-          target.flash = 0.08;
-          if (target.hp <= 0) bases.splice(bases.indexOf(target), 1);
+        if (!gone && friend.y <= baseY + BASE_DEPTH / 2) {
+          const base = bases.find((candidate) => Math.abs(candidate.x - friend.x) <= baseHalf + 4);
+          if (base) {
+            gone = true;
+            base.hp -= siege;
+            base.flash = 0.08;
+            if (base.hp <= 0) {
+              bases.splice(bases.indexOf(base), 1);
+              destroyed += 1;
+              env.setScore(destroyed);
+              env.buzz("light");
+            }
+          }
         }
         if (gone) friends.splice(index, 1);
       }
@@ -313,15 +380,15 @@ export function createWaves(env: GameEnv): GameInstance {
       const items: Item[] = [];
 
       for (const base of bases) {
+        const back = baseY - BASE_DEPTH / 2;
         items.push({
-          y: base.y + BASE_R,
+          y: baseY + BASE_DEPTH / 2,
           draw() {
             const lit = base.flash > 0;
-            const [cx, cy, s] = drawBox(ctx, view, base.x - BASE_R, base.y - BASE_R, BASE_R * 2, BASE_R * 2, 60, lit ? "#d2607a" : "#b8405c", lit ? "#ec8aa0" : "#d65a78");
-            drawLabel(ctx, String(Math.max(0, base.hp)), cx, cy + 1, 20, s, "#fff", 700);
-            const w = BASE_R * 2 * s;
+            const [cx, cy, s] = drawBox(ctx, view, base.x - baseHalf, back, baseHalf * 2, BASE_DEPTH, 60, lit ? "#d2607a" : "#b8405c", lit ? "#ec8aa0" : "#d65a78");
+            drawLabel(ctx, String(Math.max(0, Math.ceil(base.hp))), cx, cy + 1, 20, s, "#fff", 700);
             // The health bar floats above the back edge of the box's top.
-            const back = base.y - BASE_R;
+            const w = baseHalf * 2 * s;
             const barY = view.y(back) - 60 * view.scale(back) - 12 * s;
             ctx.fillStyle = "rgba(255,255,255,0.15)";
             ctx.fillRect(cx - w / 2, barY, w, 6 * s);
@@ -335,7 +402,7 @@ export function createWaves(env: GameEnv): GameInstance {
         items.push({
           y: gate.y + GATE_H / 2,
           draw() {
-            const [cx, cy, s] = drawPanel(ctx, view, gate.x, gate.y + GATE_H / 2, gate.w, 46, "rgba(76,194,255,0.28)", "#4cc2ff");
+            const [cx, cy, s] = drawGate(ctx, view, gate.x, gate.y + GATE_H / 2, gate.w, 62, "rgba(40,110,150,0.92)", "#4cc2ff");
             drawLabel(ctx, `×${gate.factor}`, cx, cy + 1, 22, s, "#f2f4f8");
           },
         });
@@ -345,11 +412,9 @@ export function createWaves(env: GameEnv): GameInstance {
         items.push({
           y: enemy.y,
           draw() {
-            drawBall(ctx, view, enemy.x, enemy.y, enemy.r, enemy.r > 6 ? "#f0567c" : "#ff6b8b");
-            if (enemy.r > 6) {
-              const s = view.scale(enemy.y);
-              drawLabel(ctx, String(enemy.hp), view.x(enemy.x, enemy.y), view.y(enemy.y) - enemy.r * s * 0.85 + 1, 12, s, "#fff", 700);
-            }
+            const brute = enemy.r > 6;
+            const [cx, cy, s] = drawDiamond(ctx, view, enemy.x, enemy.y, enemy.r, brute ? "#f0567c" : "#ff6b8b", 3.2);
+            if (brute) drawLabel(ctx, String(enemy.hp), cx, cy + 1, 12, s, "#fff", 700);
           },
         });
       }
@@ -358,7 +423,7 @@ export function createWaves(env: GameEnv): GameInstance {
         items.push({
           y: friend.y,
           draw() {
-            drawBall(ctx, view, friend.x, friend.y, 4.5, "#4cc2ff", false);
+            drawBall(ctx, view, friend.x, friend.y, 4.5, "#4cc2ff", false, 2.8);
           },
         });
       }
@@ -374,6 +439,12 @@ export function createWaves(env: GameEnv): GameInstance {
         ctx.fillStyle = index < lineHp ? "#7ee787" : "rgba(255,255,255,0.12)";
         ctx.fillRect(20 + index * (pip + 4), lineY + 14, pip, 6);
       }
+      ctx.fillStyle = "rgba(255,255,255,0.6)";
+      ctx.font = "700 13px system-ui, sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(`Line ${lineHp}/${LINE_MAX}`, width - 20, lineY + 17);
+      ctx.textAlign = "center";
+
       ctx.fillStyle = holding ? "#4cc2ff" : "#2f6f92";
       ctx.beginPath();
       ctx.roundRect(aimX - 16, lineY - 14, 32, 24, 7);
@@ -383,12 +454,21 @@ export function createWaves(env: GameEnv): GameInstance {
       ctx.font = "700 16px system-ui, sans-serif";
       ctx.fillText(`Wave ${wave}`, width / 2, 34);
 
-      if (time < 6 && wave === 1) {
+      if (time < 7 && wave === 1) {
         ctx.fillStyle = "rgba(255,255,255,0.6)";
         ctx.fillText("Hold and drag to send soldiers", width / 2, lineY + 50);
-        ctx.fillText("through the gates.", width / 2, lineY + 70);
+        ctx.fillText("through a gate and into the base.", width / 2, lineY + 70);
       }
       ctx.textBaseline = "alphabetic";
     },
   };
 }
+
+export const holdTheLine: GameDef = {
+  id: "hold-the-line",
+  name: "Hold the Line",
+  tagline: "Send soldiers through the gates to break the bases.",
+  color: "#7ee787",
+  scoreLabel: "Bases destroyed",
+  create: createHoldTheLine,
+};

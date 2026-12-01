@@ -9,7 +9,8 @@ whether a newer version exists.
 
 - **Stack Tower** — tap to drop each block; whatever hangs over the edge is cut off.
 - **Lane Dodger** — swipe between three lanes as obstacles come faster and faster.
-- **Squad Rush** — two modes. Endless: a squad that fires by itself, gates that add soldiers, and blocks that hold upgrades. Waves: deploy soldiers through multiplier gates to break enemy bases.
+- **Squad Rush** — drag a squad that fires by itself; gates add soldiers and gold blocks hold upgrades.
+- **Hold the Line** — send soldiers through multiplier gates to break the enemy bases before your line gives way.
 
 ## Install
 
@@ -50,7 +51,21 @@ The app is TypeScript and canvas, wrapped as an Android app with Capacitor.
 2. Add it to the list in `src/games/index.ts`.
 
 The shell provides the canvas, game loop, pause, score display, best-score
-saving and the game-over screen. A game can also declare `modes` (the shell
-asks which one before a run and keeps a best score for each) and call
-`env.choose` to offer the player a pick mid-run, such as an upgrade. A game only implements `update`, `render`
-and its touch handlers.
+saving and the game-over screen. A game only implements `update`, `render` and
+its touch handlers. It can also:
+
+- call `env.choose` to pause and offer the player a pick, such as an upgrade;
+- call `env.setNote` to add a line to the game-over screen, and set
+  `scoreLabel` to say what its score counts;
+- use `env.random()` instead of `Math.random()`, so a run can be replayed from
+  a seed.
+
+A game's `id` is the key its best score is saved under, so never change one
+after release.
+
+## Testing
+
+`npm test` plays Squad Rush and Hold the Line headlessly with scripted players
+from fixed seeds, and fails if how long they last drifts outside the intended
+range. Run `node --experimental-strip-types tests/balance.ts --report` to see
+the numbers when tuning. The build runs it on every push.

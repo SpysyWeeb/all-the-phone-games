@@ -40,16 +40,16 @@ function create(env: GameEnv): GameInstance {
 
   function spawn(y: number): void {
     // The open lane drifts by at most one per row, so every row is reachable.
-    safeLane = Math.max(0, Math.min(LANES - 1, safeLane + Math.floor(Math.random() * 3) - 1));
+    safeLane = Math.max(0, Math.min(LANES - 1, safeLane + Math.floor(env.random() * 3) - 1));
     const blocked: [boolean, boolean, boolean] = [false, false, false];
     const others = [0, 1, 2].filter((index) => index !== safeLane);
-    const both = Math.random() < Math.min(0.2 + passed * 0.012, 0.65);
+    const both = env.random() < Math.min(0.2 + passed * 0.012, 0.65);
     if (both) {
       for (const index of others) blocked[index] = true;
     } else {
-      blocked[others[Math.floor(Math.random() * others.length)]!] = true;
+      blocked[others[Math.floor(env.random() * others.length)]!] = true;
     }
-    rows.push({ y, blocked, hue: 340 + Math.random() * 50, passed: false });
+    rows.push({ y, blocked, hue: 340 + env.random() * 50, passed: false });
   }
 
   function move(delta: number): void {
@@ -81,6 +81,11 @@ function create(env: GameEnv): GameInstance {
     pointerUp(x) {
       // A tap without a swipe steers towards the side that was tapped.
       if (downX !== null && !swiped) move(x < width / 2 ? -1 : 1);
+      downX = null;
+    },
+
+    pointerCancel() {
+      // An interrupted touch is not a tap.
       downX = null;
     },
 

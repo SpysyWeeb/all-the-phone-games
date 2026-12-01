@@ -2,10 +2,12 @@
 
 ## Unreleased
 
-- Added Squad Rush, with two modes.
-- Endless: drag a squad whose soldiers each fire their own weapon. Gates add or remove soldiers, and gold blocks give the upgrade written on them if you destroy them before they reach you.
-- Waves: hold and drag to deploy soldiers, send them through multiplier gates, and break the enemy bases before their soldiers wear down your line. Pick an upgrade after each wave.
-- Squad Rush is drawn with a tilted camera: the field recedes into the distance, and gates, blocks and bases stand up from the ground.
+- Added Squad Rush: drag a squad whose soldiers each fire their own weapon. Gates add or remove soldiers, and gold blocks give the upgrade written on them if you destroy them before they reach you.
+- Added Hold the Line: hold and drag to send a stream of soldiers through multiplier gates and into the enemy bases, before their soldiers wear down your line. Pick an upgrade after each wave.
+- Both new games are drawn with a tilted camera, so the field recedes into the distance.
+- A second finger on the screen no longer disturbs a game, and pausing with a finger down no longer counts as a tap.
+- If the screen changes size mid-game (split-screen, a foldable), the game asks to restart instead of drawing at the wrong size.
+- Games no longer redraw while paused, which saves battery.
 
 ## 0.2.2
 

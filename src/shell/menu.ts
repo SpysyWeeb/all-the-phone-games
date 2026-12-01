@@ -1,7 +1,7 @@
 import { games } from "../games";
 import { el } from "./dom";
 import { getBest } from "./storage";
-import { bestKey, type GameDef } from "./types";
+import type { GameDef } from "./types";
 import { currentVersion, installUpdate, justUpdated, watchUpdates } from "./update";
 
 const updatedThisLaunch = justUpdated();
@@ -67,18 +67,8 @@ export function showMenu(
     card.style.setProperty("--accent", game.color);
     const text = el("span", "card-text");
     text.append(el("span", "card-name", game.name), el("span", "card-tagline", game.tagline));
-    // A game with modes shows one best per mode.
-    const bests = game.modes
-      ? game.modes
-          .map((mode) => ({ label: mode.name, best: getBest(bestKey(game, mode.id)) }))
-          .filter((entry) => entry.best > 0)
-          .map((entry) => `${entry.label} ${entry.best}`)
-      : getBest(game.id) > 0
-        ? [`Best ${getBest(game.id)}`]
-        : [];
-    const bestEl = el("span", "card-best");
-    for (const line of bests.length > 0 ? bests : ["New"]) bestEl.append(el("span", "", line));
-    card.append(text, bestEl);
+    const best = getBest(game.id);
+    card.append(text, el("span", "card-best", best > 0 ? `Best ${best}` : "New"));
     card.addEventListener("click", () => onPick(game));
     list.append(card);
   }

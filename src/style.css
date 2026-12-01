@@ -113,9 +113,6 @@ button {
 }
 
 .card-best {
-  display: grid;
-  gap: 2px;
-  text-align: right;
   flex: none;
   font-size: 13px;
   font-weight: 600;
@@ -296,6 +293,11 @@ button {
   pointer-events: auto;
 }
 
+/* Behind a pause, question or game-over screen the pause button means nothing. */
+.host:not([data-state="playing"]) .hud-pause {
+  visibility: hidden;
+}
+
 .hud-score {
   font-size: 34px;
   font-weight: 800;
@@ -311,7 +313,7 @@ button {
   justify-content: center;
   gap: 10px;
   padding: 24px;
-  background: rgba(18, 20, 28, 0.86);
+  background: rgba(18, 20, 28, 0.94);
 }
 
 .overlay[hidden] {
@@ -329,7 +331,17 @@ button {
   font-weight: 700;
 }
 
+.overlay-note {
+  margin: 0;
+  color: var(--text);
+}
+
+.overlay-note[hidden] {
+  display: none;
+}
+
 .overlay-best {
+  text-align: center;
   margin: 0 0 18px;
   color: var(--muted);
 }

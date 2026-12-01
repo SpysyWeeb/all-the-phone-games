@@ -8,15 +8,23 @@ export interface Choice {
 export interface GameEnv {
   width: number;
   height: number;
+  /**
+   * A random number in [0, 1). Games use this instead of Math.random so a run
+   * can be replayed from a seed in tests.
+   */
+  random(): number;
   /** Update the score shown in the HUD. */
   setScore(score: number): void;
+  /** A short extra line for the pause and game-over screens, e.g. "Survived 1:42". */
+  setNote(text: string): void;
   /** End the run; the shell shows the game-over screen and saves the best score. */
   end(): void;
   /** Vibrate, if the player has vibration turned on. */
   buzz(kind: "light" | "heavy"): void;
   /**
    * Freeze the game and ask the player to pick one option. Resolves with the
-   * index picked; `update` is not called while the question is open.
+   * index picked; `update` is not called while the question is open. Only one
+   * question can be open at a time, and only during play.
    */
   choose(prompt: string, choices: Choice[]): Promise<number>;
 }
@@ -27,29 +35,26 @@ export interface GameInstance {
   render(ctx: CanvasRenderingContext2D): void;
   pointerDown?(x: number, y: number): void;
   pointerMove?(x: number, y: number): void;
+  /** The finger was lifted on purpose. */
   pointerUp?(x: number, y: number): void;
-}
-
-/** A way of playing a game, picked before each run. Best scores are kept per mode. */
-export interface GameMode {
-  id: string;
-  name: string;
-  tagline: string;
+  /**
+   * The touch ended without the player lifting it deliberately (the game was
+   * paused, a question opened, the system took the touch). Games for which a
+   * lift means something, such as a tap, implement this to drop the gesture.
+   * Without it the shell calls `pointerUp` instead.
+   */
+  pointerCancel?(): void;
 }
 
 export interface GameDef {
+  /** Also the key the best score is saved under, so it must never change. */
   id: string;
   name: string;
   tagline: string;
   /** Accent colour for the menu card. */
   color: string;
-  /** If set, the shell asks which mode to play before a run starts. */
-  modes?: GameMode[];
-  /** Called for every new run, including retries. `mode` is set when the game has modes. */
-  create(env: GameEnv, mode?: string): GameInstance;
-}
-
-/** Where a game's best score is stored: per mode when it has modes. */
-export function bestKey(game: GameDef, mode?: string): string {
-  return mode ? `${game.id}:${mode}` : game.id;
+  /** What the score counts, for the pause and game-over screens. Defaults to "Score". */
+  scoreLabel?: string;
+  /** Called for every new run, including retries. */
+  create(env: GameEnv): GameInstance;
 }

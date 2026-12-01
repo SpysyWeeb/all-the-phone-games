@@ -28,6 +28,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Balance check for the games that have one
+        run: npm test
+
       - name: Build web app and copy it into the Android project
         run: npm run sync
 

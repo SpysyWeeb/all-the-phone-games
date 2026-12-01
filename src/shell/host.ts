@@ -1,10 +1,10 @@
 import { el } from "./dom";
 import { buzz } from "./feedback";
 import { getBest, submitScore } from "./storage";
-import { bestKey, type Choice, type GameDef, type GameInstance } from "./types";
+import type { Choice, GameDef, GameInstance } from "./types";
 
-// picking: choosing a mode before a run. choosing: answering a mid-run question.
-type State = "picking" | "playing" | "choosing" | "paused" | "over";
+// choosing: answering a mid-run question from the game.
+type State = "playing" | "choosing" | "paused" | "over";
 
 export interface Host {
   /** Handles the Android back button: pause first, then leave. */
@@ -27,15 +27,14 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
     <div class="overlay" hidden>
       <h2 class="overlay-title"></h2>
       <p class="overlay-score"></p>
+      <p class="overlay-note"></p>
       <p class="overlay-best"></p>
       <button type="button" class="btn btn-primary"></button>
-      <button type="button" class="btn btn-quiet btn-mode" hidden>Change mode</button>
       <button type="button" class="btn btn-quiet btn-menu">Menu</button>
     </div>
     <div class="overlay picker" hidden>
       <h2 class="overlay-title picker-title"></h2>
       <div class="picker-list"></div>
-      <button type="button" class="btn btn-quiet picker-menu">Menu</button>
     </div>`;
   root.replaceChildren(screen);
 
@@ -45,19 +44,20 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
   const overlay = screen.querySelector<HTMLElement>(".overlay")!;
   const titleEl = overlay.querySelector<HTMLElement>(".overlay-title")!;
   const overScoreEl = screen.querySelector<HTMLElement>(".overlay-score")!;
+  const noteEl = screen.querySelector<HTMLElement>(".overlay-note")!;
   const bestEl = screen.querySelector<HTMLElement>(".overlay-best")!;
   const primaryBtn = screen.querySelector<HTMLButtonElement>(".btn-primary")!;
-  const modeBtn = screen.querySelector<HTMLButtonElement>(".btn-mode")!;
   const menuBtn = screen.querySelector<HTMLButtonElement>(".btn-menu")!;
   const pauseBtn = screen.querySelector<HTMLButtonElement>(".hud-pause")!;
   const picker = screen.querySelector<HTMLElement>(".picker")!;
   const pickerTitle = screen.querySelector<HTMLElement>(".picker-title")!;
   const pickerList = screen.querySelector<HTMLElement>(".picker-list")!;
-  const pickerMenu = screen.querySelector<HTMLButtonElement>(".picker-menu")!;
 
-  let state: State = "picking";
-  let mode: string | undefined;
+  const scoreLabel = game.scoreLabel ?? "Score";
+
+  let state: State = "playing";
   let score = 0;
+  let note = "";
   let width = 0;
   let height = 0;
   let instance: GameInstance | null = null;
@@ -65,16 +65,39 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
   let last = 0;
   let destroyed = false;
   let overlayShownAt = 0;
-  let touching = false;
-  let lastPoint: [number, number] = [0, 0];
+  /** The one finger the game is following; other fingers are ignored. */
+  let activePointer: number | null = null;
+  /** The frozen picture needs drawing once; nothing is redrawn while not playing. */
+  let dirty = true;
+  /** The screen changed size mid-run, so this run's layout no longer fits. */
+  let stale = false;
+
+  function setState(next: State): void {
+    state = next;
+    screen.dataset.state = next;
+    dirty = true;
+  }
 
   // When play is interrupted (pause, a question, game over) the finger may
-  // still be down, and the game will not see it lift. End the touch for it.
+  // still be down, and the game will not see it lift. End the touch for it,
+  // as a cancel so a game does not mistake it for a deliberate tap.
   function releaseTouch(): void {
-    if (!touching) return;
-    touching = false;
-    instance?.pointerUp?.(...lastPoint);
+    if (activePointer === null) return;
+    try {
+      canvas.releasePointerCapture(activePointer);
+    } catch {
+      // The pointer is already gone.
+    }
+    activePointer = null;
+    cancelTouch();
   }
+
+  function cancelTouch(): void {
+    if (instance?.pointerCancel) instance.pointerCancel();
+    else instance?.pointerUp?.(...lastPoint);
+  }
+
+  let lastPoint: [number, number] = [0, 0];
 
   function fit(): void {
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -83,6 +106,7 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    dirty = true;
   }
 
   // The tap that ends a run (or wins an upgrade) must not also press a button
@@ -95,7 +119,7 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
   }
 
   /** Shows the picker screen with one large button per option. */
-  function showPicker(title: string, options: Choice[], withMenu: boolean, onPick: (index: number) => void): void {
+  function showPicker(title: string, options: Choice[], onPick: (index: number) => void): void {
     pickerTitle.textContent = title;
     pickerList.replaceChildren(
       ...options.map((option, index) => {
@@ -112,70 +136,58 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
         return button;
       }),
     );
-    pickerMenu.hidden = !withMenu;
     overlay.hidden = true;
     picker.hidden = false;
     overlayShownAt = performance.now();
   }
 
-  function pickMode(): void {
-    const modes = game.modes!;
-    state = "picking";
-    instance = null;
-    scoreEl.textContent = "";
-    showPicker(
-      game.name,
-      modes.map((item) => {
-        const best = getBest(bestKey(game, item.id));
-        return { title: item.name, detail: best > 0 ? `${item.tagline} Best ${best}.` : item.tagline };
-      }),
-      true,
-      (index) => {
-        mode = modes[index]!.id;
-        startRun();
-      },
-    );
-  }
-
   function startRun(): void {
     fit();
+    stale = false;
     score = 0;
+    note = "";
     scoreEl.textContent = "0";
     overlay.hidden = true;
     picker.hidden = true;
-    state = "playing";
-    instance = game.create(
-      {
-        width,
-        height,
-        setScore(value) {
-          score = value;
-          scoreEl.textContent = String(value);
-        },
-        end: finish,
-        buzz,
-        choose(prompt, choices) {
-          return new Promise((resolve) => {
-            releaseTouch();
-            state = "choosing";
-            showPicker(prompt, choices, false, (index) => {
-              state = "playing";
-              last = performance.now();
-              resolve(index);
-            });
-          });
-        },
+    setState("playing");
+    instance = game.create({
+      width,
+      height,
+      random: Math.random,
+      setScore(value) {
+        score = value;
+        scoreEl.textContent = String(value);
       },
-      mode,
-    );
+      setNote(text) {
+        note = text;
+      },
+      end: finish,
+      buzz,
+      choose(prompt, choices) {
+        // A question outside play, or while one is already open, is never
+        // answered rather than corrupting the screen that is showing.
+        if (state !== "playing") return new Promise(() => {});
+        return new Promise((resolve) => {
+          releaseTouch();
+          setState("choosing");
+          showPicker(prompt, choices, (index) => {
+            setState("playing");
+            last = performance.now();
+            resolve(index);
+            if (stale) pause();
+          });
+        });
+      },
+    });
     last = performance.now();
   }
 
   function showOverlay(title: string, action: string): void {
     titleEl.textContent = title;
     primaryBtn.textContent = action;
-    overScoreEl.textContent = `Score ${score}`;
-    modeBtn.hidden = !(game.modes && state === "over");
+    overScoreEl.textContent = `${scoreLabel} ${score}`;
+    noteEl.textContent = note;
+    noteEl.hidden = note === "";
     overlay.hidden = false;
     overlayShownAt = performance.now();
   }
@@ -183,25 +195,36 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
   function finish(): void {
     if (state !== "playing") return;
     releaseTouch();
-    state = "over";
+    setState("over");
     buzz("heavy");
-    const key = bestKey(game, mode);
-    const isBest = submitScore(key, score);
+    const isBest = submitScore(game.id, score);
     showOverlay("Game over", "Play again");
-    bestEl.textContent = isBest ? "New best!" : `Best ${getBest(key)}`;
+    const best = getBest(game.id);
+    bestEl.textContent = isBest ? "New best!" : best > 0 ? `Best ${best}` : "";
   }
 
   function pause(): void {
     if (state !== "playing") return;
     releaseTouch();
-    state = "paused";
-    showOverlay("Paused", "Resume");
-    bestEl.textContent = `Best ${getBest(bestKey(game, mode))}`;
+    setState("paused");
+    showPausedOverlay();
+  }
+
+  function showPausedOverlay(): void {
+    if (stale) {
+      // The run was laid out for the old size and cannot carry on.
+      showOverlay("Screen size changed", "Restart");
+      bestEl.textContent = "This run can't continue at the new size.";
+    } else {
+      showOverlay("Paused", "Resume");
+      const best = getBest(game.id);
+      bestEl.textContent = best > 0 ? `Best ${best}` : "";
+    }
   }
 
   function resume(): void {
     overlay.hidden = true;
-    state = "playing";
+    setState("playing");
     last = performance.now();
   }
 
@@ -211,13 +234,15 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
     // Clamp so a long stall never turns into one huge step.
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
-    if (!instance) {
-      ctx.fillStyle = "#12141c";
-      ctx.fillRect(0, 0, width, height);
-      return;
+    if (!instance) return;
+    if (state === "playing") {
+      instance.update(dt);
+      instance.render(ctx);
+    } else if (dirty) {
+      // Frozen behind a screen: draw once, then leave the canvas alone.
+      instance.render(ctx);
+      dirty = false;
     }
-    if (state === "playing") instance.update(dt);
-    instance.render(ctx);
   }
 
   function point(event: PointerEvent): [number, number] {
@@ -226,49 +251,63 @@ export function runGame(root: HTMLElement, game: GameDef, onExit: () => void): H
   }
 
   canvas.addEventListener("pointerdown", (event) => {
-    if (state !== "playing") return;
-    touching = true;
+    if (state !== "playing" || activePointer !== null) return;
+    activePointer = event.pointerId;
+    try {
+      // Keep receiving this finger even if it slides off the canvas.
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Capture is a nicety; the touch still works without it.
+    }
     lastPoint = point(event);
     instance?.pointerDown?.(...lastPoint);
   });
   canvas.addEventListener("pointermove", (event) => {
-    if (state !== "playing" || !touching) return;
+    if (state !== "playing" || event.pointerId !== activePointer) return;
     lastPoint = point(event);
     instance?.pointerMove?.(...lastPoint);
   });
-  const onLift = (event: PointerEvent) => {
-    if (state !== "playing" || !touching) return;
-    touching = false;
+  canvas.addEventListener("pointerup", (event) => {
+    if (event.pointerId !== activePointer) return;
+    activePointer = null;
+    if (state !== "playing") return;
     lastPoint = point(event);
     instance?.pointerUp?.(...lastPoint);
-  };
-  canvas.addEventListener("pointerup", onLift);
-  canvas.addEventListener("pointercancel", onLift);
+  });
+  canvas.addEventListener("pointercancel", (event) => {
+    if (event.pointerId !== activePointer) return;
+    activePointer = null;
+    if (state === "playing") cancelTouch();
+  });
 
   pauseBtn.addEventListener("click", pause);
   primaryBtn.addEventListener(
     "click",
-    guarded(() => (state === "paused" ? resume() : startRun())),
+    guarded(() => (state === "paused" && !stale ? resume() : startRun())),
   );
-  modeBtn.addEventListener("click", guarded(pickMode));
   menuBtn.addEventListener("click", guarded(onExit));
-  pickerMenu.addEventListener("click", guarded(onExit));
 
   const onVisibility = () => {
     if (document.hidden) pause();
   };
-  // A resize mid-run would change the playfield under the game, so pause and
-  // let the next run pick up the new size.
+  // A game lays itself out once, for the size it started at. If the screen
+  // changes size mid-run (split-screen, a foldable), the run is paused and can
+  // only be restarted at the new size.
   const onResize = () => {
+    const changed = Math.abs(canvas.clientWidth - width) > 1 || Math.abs(canvas.clientHeight - height) > 1;
+    if (!changed) return;
+    if (state === "over") {
+      fit();
+      return;
+    }
+    stale = true;
     pause();
-    fit();
+    if (state === "paused") showPausedOverlay();
   };
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("resize", onResize);
 
-  fit();
-  if (game.modes) pickMode();
-  else startRun();
+  startRun();
   frame = requestAnimationFrame(loop);
 
   return {
