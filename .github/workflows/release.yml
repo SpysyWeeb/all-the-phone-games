@@ -1,12 +1,17 @@
 name: Release
 
-# Pushing a tag like v0.1.0 builds a signed APK and publishes a GitHub release.
+# Every push to main publishes a GitHub release for the version in
+# package.json, unless that version has already been released. To ship a new
+# version, bump "version" in package.json and describe it in CHANGELOG.md.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency: release
 
 jobs:
   release:
@@ -14,39 +19,52 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check tag matches package.json and signing key is configured
+      - name: Decide whether this version still needs releasing
         env:
+          GH_TOKEN: ${{ github.token }}
           KEYSTORE_BASE64: ${{ secrets.ATPG_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ATPG_KEYSTORE_PASSWORD }}
         run: |
           version="$(node -p "require('./package.json').version")"
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
-            exit 1
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already released; nothing to do."
+            exit 0
           fi
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
             echo "::error::Secrets ATPG_KEYSTORE_BASE64 and ATPG_KEYSTORE_PASSWORD must be set"
             exit 1
           fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
+          # Release notes are this version's section of CHANGELOG.md.
+          awk -v v="## $version" '$0 == v {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::CHANGELOG.md has no section for $version"
+            exit 1
+          fi
+          echo "RELEASE=true" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
+        if: env.RELEASE == 'true'
         with:
           node-version: 22
           cache: npm
 
       - uses: actions/setup-java@v4
+        if: env.RELEASE == 'true'
         with:
           distribution: temurin
           java-version: 21
           cache: gradle
 
       - run: npm ci
+        if: env.RELEASE == 'true'
 
       - name: Build web app and copy it into the Android project
+        if: env.RELEASE == 'true'
         run: npm run sync
 
       - name: Build signed release APK
+        if: env.RELEASE == 'true'
         working-directory: android
         env:
           KEYSTORE_BASE64: ${{ secrets.ATPG_KEYSTORE_BASE64 }}
@@ -59,12 +77,9 @@ jobs:
           rm "$ATPG_KEYSTORE_FILE"
 
       - name: Publish GitHub release
+        if: env.RELEASE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The release may already exist if the tag was created by drafting a
-          # release on GitHub; in that case just attach the APK to it.
-          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" --title "ATPG $VERSION" --generate-notes
-          fi
-          gh release upload "$GITHUB_REF_NAME" "ATPG-$VERSION.apk" --clobber
+          gh release create "v$VERSION" "ATPG-$VERSION.apk" \
+            --target "$GITHUB_SHA" --title "ATPG $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

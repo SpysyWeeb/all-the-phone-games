@@ -14,7 +14,8 @@ whether a newer version exists.
 
 Download the APK from the [latest release](https://github.com/SpysyWeeb/all-the-phone-games/releases/latest)
 and open it on your Android phone. When a newer version is released, the menu
-shows a banner linking to it; installing it over the old one keeps your scores.
+shows a banner; Settings then downloads it in the app and opens Android's
+installer. Updating keeps your scores.
 
 ## Releasing
 
@@ -24,13 +25,12 @@ Version numbers follow `main.games.fixes`:
 - `0.x.0` adds a game.
 - `0.0.x` is a bug fix or an addition to an existing game.
 
-1. Bump `version` in `package.json` and merge to `main`.
-2. Create a matching tag, e.g. `v0.2.0`: either push it with git, or draft a
-   release on GitHub and let it create the tag.
-
-The Release workflow builds the APK, signs it with the key held in the
+To release, bump `version` in `package.json`, add a section for it to
+`CHANGELOG.md`, and push to `main`. The Release workflow sees a version with no
+release yet, builds the APK, signs it with the key held in the
 `ATPG_KEYSTORE_BASE64` and `ATPG_KEYSTORE_PASSWORD` repository secrets, and
-publishes it as a GitHub release.
+publishes a GitHub release tagged `v<version>` with that changelog section as
+its notes. Pushes that don't change the version release nothing.
 
 ## Develop
 

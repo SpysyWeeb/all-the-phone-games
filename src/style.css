@@ -59,6 +59,8 @@ button {
 
 .update {
   display: block;
+  width: 100%;
+  text-align: left;
   margin-bottom: 16px;
   padding: 14px 16px;
   background: var(--accent);
@@ -131,6 +133,122 @@ button {
   background: var(--panel);
   border-radius: 12px;
   color: var(--muted);
+}
+
+/* Settings */
+
+.settings-header {
+  margin-bottom: 20px;
+}
+
+.back {
+  margin: 0 0 12px -8px;
+  padding: 8px;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 16px;
+  margin-bottom: 12px;
+  background: var(--panel);
+  border-radius: 14px;
+  font-size: 16px;
+}
+
+.row-value {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.panel {
+  padding: 16px;
+  margin-bottom: 12px;
+  background: var(--panel);
+  border-radius: 14px;
+}
+
+.panel-title {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+
+.panel-status {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.panel-actions {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.panel-actions:not(:empty) {
+  margin-top: 14px;
+}
+
+.panel-actions .btn {
+  width: 100%;
+}
+
+.panel-actions .btn-quiet {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.btn-link {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}
+
+.panel-link {
+  color: var(--accent);
+  font-size: 14px;
+}
+
+.progress {
+  height: 8px;
+  margin-top: 12px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  width: 0;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.15s linear;
+}
+
+.notes {
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.notes p,
+.notes-heading {
+  margin: 0 0 8px;
+}
+
+.notes-heading {
+  color: var(--text);
+  font-size: 15px;
+}
+
+.notes-list {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+
+.notes-list li {
+  margin-bottom: 6px;
 }
 
 /* Game host */

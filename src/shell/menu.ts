@@ -1,20 +1,14 @@
 import { games } from "../games";
-import { getBest, getSettings, saveSettings } from "./storage";
-import { checkForUpdate } from "./update";
+import { el } from "./dom";
+import { getBest } from "./storage";
 import type { GameDef } from "./types";
+import { checkForUpdate, currentVersion } from "./update";
 
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-export function showMenu(root: HTMLElement, onPick: (game: GameDef) => void): void {
+export function showMenu(
+  root: HTMLElement,
+  onPick: (game: GameDef) => void,
+  onSettings: () => void,
+): void {
   const screen = el("main", "menu");
 
   const header = el("header", "menu-header");
@@ -22,14 +16,18 @@ export function showMenu(root: HTMLElement, onPick: (game: GameDef) => void): vo
   header.append(el("p", "menu-sub", "Pick one. Play a bit. Put it down."));
   screen.append(header);
 
-  void checkForUpdate().then((update) => {
-    if (!update) return;
-    const banner = el("a", "update", `Version ${update.version} is out. Tap to download.`);
-    banner.href = update.url;
-    banner.target = "_blank";
-    banner.rel = "noopener";
-    header.after(banner);
-  });
+  checkForUpdate().then(
+    (update) => {
+      if (!update) return;
+      const banner = el("button", "update", `Version ${update.version} is out. Tap to update.`);
+      banner.type = "button";
+      banner.addEventListener("click", onSettings);
+      header.after(banner);
+    },
+    () => {
+      // Offline: no banner. Settings shows the failure if the player looks.
+    },
+  );
 
   const list = el("div", "menu-list");
   for (const game of games) {
@@ -45,21 +43,11 @@ export function showMenu(root: HTMLElement, onPick: (game: GameDef) => void): vo
   }
   screen.append(list);
 
-  const settings = getSettings();
-  const toggle = el("button", "toggle");
-  toggle.type = "button";
-  const paint = () => {
-    toggle.textContent = `Vibration: ${settings.vibration ? "on" : "off"}`;
-    toggle.setAttribute("aria-pressed", String(settings.vibration));
-  };
-  toggle.addEventListener("click", () => {
-    settings.vibration = !settings.vibration;
-    saveSettings(settings);
-    paint();
-  });
-  paint();
+  const settings = el("button", "toggle", "Settings");
+  settings.type = "button";
+  settings.addEventListener("click", onSettings);
   const footer = el("footer", "menu-footer");
-  footer.append(toggle, el("span", "menu-version", `v${__APP_VERSION__}`));
+  footer.append(settings, el("span", "menu-version", `v${currentVersion}`));
   screen.append(footer);
 
   root.replaceChildren(screen);

@@ -39,4 +39,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Lets the in-app updater open Android's installer for a downloaded
+         release. Google Play restricts this permission, so a Play Store build
+         must remove it along with the updater (VITE_UPDATE_CHECK=off). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>
