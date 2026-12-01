@@ -18,7 +18,8 @@ shows a banner linking to it; installing it over the old one keeps your scores.
 ## Releasing
 
 1. Bump `version` in `package.json` and merge to `main`.
-2. Push a matching tag, e.g. `git tag v0.2.0 && git push origin v0.2.0`.
+2. Create a matching tag, e.g. `v0.2.0`: either push it with git, or draft a
+   release on GitHub and let it create the tag.
 
 The Release workflow builds the APK, signs it with the key held in the
 `ATPG_KEYSTORE_BASE64` and `ATPG_KEYSTORE_PASSWORD` repository secrets, and
