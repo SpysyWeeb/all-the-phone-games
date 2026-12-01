@@ -76,4 +76,5 @@ the numbers when tuning.
 It also plays every game's `preview` script and fails if one ends the run or
 draws nothing, since a change to a game's rules can quietly break its tile.
 
-The build runs both on every push.
+`npm test` runs every file directly in `tests/`; shared helpers live in
+`tests/support/`. The build runs the tests on every push.
