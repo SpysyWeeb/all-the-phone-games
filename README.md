@@ -3,19 +3,17 @@
 Small phone games for Android. Pick one. Play a bit. Put it down. No accounts,
 no ads, no tracking.
 
-## Install
+## Where to get it
 
-Download the APK from the
-[latest release](https://github.com/SpysyWeeb/all-the-phone-games/releases/latest)
-and open it on your Android phone.
+The app is moving to Google Play. For now only invited testers can install it
+there. There are no downloads on this page any more.
 
-When a newer version is released, the app's menu shows a banner. Updating keeps
-your scores.
+## If you have the app from this page
 
-## About this page
+It goes on working, and your scores stay on your phone. It doesn't get updates
+from here any more. Keep it installed: once you can get the app on Google Play,
+the new version goes over the old one and your scores stay.
 
-This page holds the app's downloads. The source code of new versions is not
-published here.
+## Privacy
 
-We plan to move the app to Google Play. The app will tell you when it's time to
-switch.
+[What the app does with your data](PRIVACY.md): it collects nothing about you.
